@@ -1,5 +1,7 @@
 package api
 
+import "fmt"
+
 type User struct {
 	// Name  string
 	Id    string
@@ -14,11 +16,26 @@ type AuthResponse struct {
 	AccessToken string `json:"AccessToken"`
 }
 
-type AlbumResponse struct {
-	Items []Album `json:"Items"`
+type ItemsResponse struct {
+	Items []Item `json:"Items"`
 }
 
-type Album struct {
+type Item struct { //Libraries, Albums, Songs
 	Name string `json:"Name"`
 	Id   string `json:"Id"`
+	RunTimeTicks uint64 `json:"RunTimeTicks"` //for songs only
+}
+
+func (s Item) FormatDuration() string { //songs only obv
+	totalSeconds := s.RunTimeTicks / 10_000 / 1_000
+	minutes := totalSeconds / 60
+	seconds := totalSeconds % 60
+	minutesF,secondsF := fmt.Sprintf("%d",minutes),fmt.Sprintf("%d",seconds)
+	if minutes < 10 {
+		minutesF = "0"+minutesF
+	}
+	if seconds < 10 {
+		secondsF = "0"+secondsF
+	}
+	return minutesF+":"+secondsF
 }

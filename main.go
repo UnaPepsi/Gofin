@@ -22,15 +22,23 @@ func main() {
 		return
 	}
 	api.Init()
-	albums, err := api.GetAlbums()
+	libraries, err := api.GetLibraries()
 	if err != nil {
 		fmt.Print("asd"+err.Error())
 		return
 	}
-	fmt.Print(albums)
+	fmt.Print(libraries)
 	// p := tea.NewProgram(models.LoginModel(),tea.WithAltScreen())
 	// if _, err := p.Run(); err != nil {
 	// 	log.Fatalf("An error occurred while running tea: %v", err.Error())
 	// }
-	fmt.Print("asd")
+	fmt.Println("asd")
+	albums, err := api.GetAlbums(libraries[0].Id)
+	if err != nil {
+		fmt.Print("asd"+err.Error())
+		return
+	}
+	fmt.Printf("albums: %v\n",albums)
+	fmt.Println(libraries[0].Id)
+	fmt.Println(albums[0].FormatDuration())
 }

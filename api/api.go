@@ -99,21 +99,19 @@ func SetServerURL(u string) (err error) {
 	return
 }
 
-func GetAlbums() (albums []Album, err error) {
-	fmt.Print(baseURL+"asd")
-	req, err := http.NewRequest(http.MethodGet,baseURL+"/Users/"+user.Id+"/Items", nil)
+func GetLibraries() (libraries []Item, err error) {
+	params := url.Values{}
+	params.Add("StartIndex","0")
+	// params.Add("Recursive","true")
+	params.Add("SortOrder","Ascending")
+	params.Add("SortBy","SortName")
+	url := baseURL+"/Users/"+user.Id+"/Items?" + params.Encode()
+	fmt.Println(url)
+	req, err := http.NewRequest(http.MethodGet,url, nil)
 	if err != nil {
 		fmt.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
-	params := url.Values{}
-	params.Add("Limit","100")
-	params.Add("StartIndex","0")
-	params.Add("Recursive","true")
-	params.Add("IncludeItemTypes","MusicAlbum")
-	params.Add("SortOrder","Ascending")
-	params.Add("SortBy","SortName")
-	// params.Add("excludeItemTypes","Audio,MusicVideo,Series,Movie,Episode,Folder,Playlist")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v",user.Token))
 
@@ -122,11 +120,43 @@ func GetAlbums() (albums []Album, err error) {
 		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
 	}
 	defer resp.Body.Close()
-	var albumResponse AlbumResponse
-	if err = json.NewDecoder(resp.Body).Decode(&albumResponse); err != nil {
+	var libraryResponse ItemsResponse
+	if err = json.NewDecoder(resp.Body).Decode(&libraryResponse); err != nil {
 		fmt.Printf("Failed to parse response: %v\n", err.Error())
 		return
 	}
-	albums = albumResponse.Items
+	libraries = libraryResponse.Items
+	return
+}
+
+func GetAlbums(library string) (albums []Item, err error) {
+	params := url.Values{}
+	params.Add("StartIndex","0")
+	params.Add("Recursive","true")
+	params.Add("SortOrder","Ascending")
+	params.Add("SortBy","SortName")
+	params.Add("IncludeItemTypes","MusicAlbum")
+	params.Add("ParentId",library)
+	url := baseURL+"/Users/"+user.Id+"/Items?" + params.Encode()
+	fmt.Println(url)
+	req, err := http.NewRequest(http.MethodGet,url, nil)
+	if err != nil {
+		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		return
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v",user.Token))
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+	}
+	defer resp.Body.Close()
+	var albumsResponse ItemsResponse
+	if err = json.NewDecoder(resp.Body).Decode(&albumsResponse); err != nil {
+		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		return
+	}
+	albums = albumsResponse.Items
 	return
 }
