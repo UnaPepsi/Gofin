@@ -24,6 +24,7 @@ type Item struct { //Libraries, Albums, Songs
 	Name string `json:"Name"`
 	Id   string `json:"Id"`
 	RunTimeTicks uint64 `json:"RunTimeTicks"` //for songs only
+	Artists []string `json:"Artists"` //for songs only
 }
 
 func (s Item) FormatDuration() string { //songs only obv

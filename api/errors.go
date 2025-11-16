@@ -1,10 +1,10 @@
 package api
 
-type BadLogin struct {
+type BadRequest struct {
 	status int
 	err string
 }
 
-func (b *BadLogin) Error() string {
+func (b *BadRequest) Error() string {
 	return b.err
 }

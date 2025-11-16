@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,11 +18,46 @@ var version string = "0.0.1"
 
 var user User
 
+type SortBy string
+
+const (
+	IndexNumber          SortBy = "IndexNumber"
+	ParentIndexNumber    SortBy = "ParentIndexNumber"
+	SeriesDatePlayed     SortBy = "SeriesDatePlayed"
+	DateLastContentAdded SortBy = "DateLastContentAdded"
+	IsFavoriteOrLiked    SortBy = "IsFavoriteOrLiked"
+	Studio               SortBy = "Studio"
+	AirTime              SortBy = "AirTime"
+	VideoBitRate         SortBy = "VideoBitRate"
+	SeriesSortName       SortBy = "SeriesSortName"
+	IsPlayed             SortBy = "IsPlayed"
+	IsUnplayed           SortBy = "IsUnplayed"
+	IsFolder             SortBy = "IsFolder"
+	CriticRating         SortBy = "CriticRating"
+	PlayCount            SortBy = "PlayCount"
+	ProductionYear       SortBy = "ProductionYear"
+	CommunityRating      SortBy = "CommunityRating"
+	Runtime              SortBy = "Runtime"
+	Random               SortBy = "Random"
+	Name                 SortBy = "Name"
+	SortName             SortBy = "SortName"
+	StartDate            SortBy = "StartDate"
+	PremiereDate         SortBy = "PremiereDate"
+	DatePlayed           SortBy = "DatePlayed"
+	OfficialRating       SortBy = "OfficialRating"
+	DateCreated          SortBy = "DateCreated"
+	Artist               SortBy = "Artist"
+	AlbumArtist          SortBy = "AlbumArtist"
+	Album                SortBy = "Album"
+	AiredEpisodeOrder    SortBy = "AiredEpisodeOrder"
+	Default              SortBy = "Default"
+)
+
 func Init() {
 	godotenv.Load()
 	baseURL = os.Getenv("BASE_URL")
 	user = User{
-		Id: os.Getenv("USER_ID"),
+		Id:    os.Getenv("USER_ID"),
 		Token: os.Getenv("API_KEY"),
 	}
 }
@@ -50,7 +86,7 @@ func LoginCredentials(u string, p string) (err error) {
 		return
 	}
 	if resp.StatusCode != 200 {
-		err = &BadLogin{
+		err = &BadRequest{
 			resp.StatusCode, "Failed to log-in: Got: " + resp.Status,
 		}
 		fmt.Println(err.Error())
@@ -101,19 +137,19 @@ func SetServerURL(u string) (err error) {
 
 func GetLibraries() (libraries []Item, err error) {
 	params := url.Values{}
-	params.Add("StartIndex","0")
+	params.Add("StartIndex", "0")
 	// params.Add("Recursive","true")
-	params.Add("SortOrder","Ascending")
-	params.Add("SortBy","SortName")
-	url := baseURL+"/Users/"+user.Id+"/Items?" + params.Encode()
+	params.Add("SortOrder", "Ascending")
+	params.Add("SortBy", "SortName")
+	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
 	fmt.Println(url)
-	req, err := http.NewRequest(http.MethodGet,url, nil)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		fmt.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v",user.Token))
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -129,23 +165,24 @@ func GetLibraries() (libraries []Item, err error) {
 	return
 }
 
-func GetAlbums(library string) (albums []Item, err error) {
+func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
 	params := url.Values{}
-	params.Add("StartIndex","0")
-	params.Add("Recursive","true")
-	params.Add("SortOrder","Ascending")
-	params.Add("SortBy","SortName")
-	params.Add("IncludeItemTypes","MusicAlbum")
-	params.Add("ParentId",library)
-	url := baseURL+"/Users/"+user.Id+"/Items?" + params.Encode()
+	params.Add("StartIndex", "0")
+	params.Add("Recursive", "true")
+	params.Add("SortOrder", "Ascending")
+	// params.Add("SortBy", "SortName")
+	params.Add("SortBy",string(sortBy))
+	params.Add("IncludeItemTypes", "MusicAlbum")
+	params.Add("ParentId", library)
+	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
 	fmt.Println(url)
-	req, err := http.NewRequest(http.MethodGet,url, nil)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		fmt.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v",user.Token))
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -158,5 +195,59 @@ func GetAlbums(library string) (albums []Item, err error) {
 		return
 	}
 	albums = albumsResponse.Items
+	return
+}
+
+func GetSongs(album string, sortBy SortBy) (songs []Item, err error) {
+	params := url.Values{}
+	params.Add("StartIndex", "0")
+	params.Add("SortOrder", "Ascending")
+	// params.Add("SortBy", "DateCreated")
+	params.Add("SortBy",string(sortBy))
+	params.Add("MediaTypes", "Audio")
+	params.Add("ParentId", album)
+	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
+	fmt.Println(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		return
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+	}
+	defer resp.Body.Close()
+	var songsResponse ItemsResponse
+	if err = json.NewDecoder(resp.Body).Decode(&songsResponse); err != nil {
+		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		return
+	}
+	songs = songsResponse.Items
+	return
+}
+
+func GetSongBytes(song string) (b []byte, err error) {
+	url := baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
+	resp, err := http.Get(url)
+	if err != nil {
+		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		return
+	}
+	if resp.StatusCode >= 300 {
+		err = &BadRequest{
+			resp.StatusCode, "Failed to get song: Got: " + resp.Status,
+		}
+		fmt.Println(err.Error())
+		return
+	}
+	b, err = io.ReadAll(resp.Body)
+	if err != nil {
+		fmt.Printf("Failed to parse song body: %v", err.Error())
+		return
+	}
 	return
 }
