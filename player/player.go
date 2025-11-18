@@ -29,7 +29,7 @@ func NewPlayer() *Player {
 	if player != nil {
 		return player
 	}
-	player = &Player {
+	player = &Player{
 		socket: "/tmp/mpvsocket",
 	}
 	return player
@@ -137,4 +137,8 @@ func (p *Player) ToggleMute() {
 func (p *Player) Stop() {
 	// p.send([]any{"stop", "keep-playlist"})
 	p.send([]any{"stop"})
+}
+
+func (p *Player) Seek(seconds int) {
+	p.send([]any{"seek",seconds})
 }

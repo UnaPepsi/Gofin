@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -67,13 +68,13 @@ func LoginCredentials(u string, p string) (err error) {
 		"Username": u, "Pw": p,
 	})
 	if err != nil {
-		fmt.Printf("Failed to marshal json: %v\n", err.Error())
+		log.Printf("Failed to marshal json: %v\n", err.Error())
 		return
 	}
 	body := bytes.NewReader(payloadBytes)
 	req, err := http.NewRequest(http.MethodPost, baseURL+"/Users/AuthenticateByName", body)
 	if err != nil {
-		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		log.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -82,20 +83,20 @@ func LoginCredentials(u string, p string) (err error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
 		return
 	}
 	if resp.StatusCode != 200 {
 		err = &BadRequest{
 			resp.StatusCode, "Failed to log-in: Got: " + resp.Status,
 		}
-		fmt.Println(err.Error())
+		log.Println(err.Error())
 		return
 	}
 	defer resp.Body.Close()
 	var authResponse AuthResponse
 	if err = json.NewDecoder(resp.Body).Decode(&authResponse); err != nil {
-		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		log.Printf("Failed to parse response: %v\n", err.Error())
 		return
 	}
 	user = User{
@@ -104,14 +105,14 @@ func LoginCredentials(u string, p string) (err error) {
 	}
 	keys, err := godotenv.Read(".env")
 	if err != nil {
-		fmt.Printf("Couldn't access .env, skipping saving... %v", err.Error())
+		log.Printf("Couldn't access .env, skipping saving... %v", err.Error())
 		err = nil
 		return
 	}
 	keys["API_KEY"] = user.Token
 	keys["USER_ID"] = user.Id
 	if err = godotenv.Write(keys, ".env"); err != nil {
-		fmt.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
+		log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
 		err = nil
 		return
 	}
@@ -121,12 +122,12 @@ func LoginCredentials(u string, p string) (err error) {
 func SetServerURL(u string) (err error) {
 	keys, err := godotenv.Unmarshal(".env")
 	if err != nil {
-		fmt.Printf("Couldn't access .env: %v", err.Error())
+		log.Printf("Couldn't access .env: %v", err.Error())
 		return
 	}
 	keys["BASE_URL"] = u
 	if err = godotenv.Write(keys, ".env"); err != nil {
-		fmt.Printf("Couldn't write to .env: %v", err.Error())
+		log.Printf("Couldn't write to .env: %v", err.Error())
 		return
 	}
 	baseURL = u
@@ -142,10 +143,10 @@ func GetLibraries() (libraries []Item, err error) {
 	params.Add("SortOrder", "Ascending")
 	params.Add("SortBy", "SortName")
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	fmt.Println(url)
+	log.Printf("Trying to get libaries: %s\n",url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		log.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
@@ -153,12 +154,12 @@ func GetLibraries() (libraries []Item, err error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
 	}
 	defer resp.Body.Close()
 	var libraryResponse ItemsResponse
 	if err = json.NewDecoder(resp.Body).Decode(&libraryResponse); err != nil {
-		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		log.Printf("Failed to parse response: %v\n", err.Error())
 		return
 	}
 	libraries = libraryResponse.Items
@@ -175,10 +176,10 @@ func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
 	params.Add("IncludeItemTypes", "MusicAlbum")
 	params.Add("ParentId", library)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	fmt.Println(url)
+	log.Printf("Trying to get albums: %s\n",url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		log.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
@@ -186,12 +187,12 @@ func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
 	}
 	defer resp.Body.Close()
 	var albumsResponse ItemsResponse
 	if err = json.NewDecoder(resp.Body).Decode(&albumsResponse); err != nil {
-		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		log.Printf("Failed to parse response: %v\n", err.Error())
 		return
 	}
 	albums = albumsResponse.Items
@@ -207,10 +208,10 @@ func GetSongs(album string, sortBy SortBy) (songs []Item, err error) {
 	params.Add("MediaTypes", "Audio")
 	params.Add("ParentId", album)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	fmt.Println(url)
+	log.Printf("Trying to get songs: %s\n",url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		fmt.Printf("Failed to initialize request: %v\n", err.Error())
+		log.Printf("Failed to initialize request: %v\n", err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
@@ -218,12 +219,12 @@ func GetSongs(album string, sortBy SortBy) (songs []Item, err error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
 	}
 	defer resp.Body.Close()
 	var songsResponse ItemsResponse
 	if err = json.NewDecoder(resp.Body).Decode(&songsResponse); err != nil {
-		fmt.Printf("Failed to parse response: %v\n", err.Error())
+		log.Printf("Failed to parse response: %v\n", err.Error())
 		return
 	}
 	songs = songsResponse.Items
@@ -234,19 +235,19 @@ func GetSongBytes(song string) (b []byte, err error) {
 	url := baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
 	resp, err := http.Get(url)
 	if err != nil {
-		fmt.Printf("Failed to send HTTP request: %v\n", err.Error())
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
 		return
 	}
 	if resp.StatusCode >= 300 {
 		err = &BadRequest{
 			resp.StatusCode, "Failed to get song: Got: " + resp.Status,
 		}
-		fmt.Println(err.Error())
+		log.Println(err.Error())
 		return
 	}
 	b, err = io.ReadAll(resp.Body)
 	if err != nil {
-		fmt.Printf("Failed to parse song body: %v", err.Error())
+		log.Printf("Failed to parse song body: %v", err.Error())
 		return
 	}
 	return
