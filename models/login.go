@@ -20,6 +20,11 @@ type login struct {
 	loading      string
 }
 
+type LoggedIn struct{}
+type LoginFailed struct {
+	Reason string
+}
+
 func LoginModel() *login {
 	l := &login{
 		inputs:       make([]textinput.Model, 3),
@@ -54,6 +59,17 @@ func (l *login) Init() tea.Cmd {
 
 func (l *login) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case LoggedIn:
+		lib := LibraryModel()
+		return lib, func() tea.Msg {
+			return tea.WindowSizeMsg{
+				Width:  l.width,
+				Height: l.height,
+			}
+		}
+	case LoginFailed:
+		l.loading = ""
+		l.errMessage = msg.Reason
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":
@@ -64,25 +80,19 @@ func (l *login) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			l.loading = "."
 			l.errMessage = ""
-			go func() {
+			return l, func() tea.Msg {
 				if len(l.inputs[0].Value()) == 0 || len(l.inputs[1].Value()) == 0 || len(l.inputs[2].Value()) == 0 {
-					l.errMessage = "Please fill out all the fields"
-					l.loading = ""
-					return
+					return LoginFailed{Reason: "Please fill out all the fields"}
 				}
 				if err := api.SetServerURL(l.inputs[0].Value()); err != nil {
-					l.errMessage = "Couldn't save URI"
-					l.loading = ""
-					return
+					return LoginFailed{Reason: "Couldn't save URI"}
 				}
 				if err := api.LoginCredentials(l.inputs[1].Value(), l.inputs[2].Value()); err != nil {
-					l.errMessage = "Couldn't connect to server"
-					l.loading = ""
-					return
+					return LoginFailed{Reason: "Couldn't connect to server"}
 				}
-				l.loading = ""
-			}()
-			return l, nil
+				return LoggedIn{}
+			}
+
 		case "tab", "down":
 			if l.focusedInput >= len(l.inputs)-1 {
 				break

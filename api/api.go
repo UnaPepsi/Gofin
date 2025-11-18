@@ -63,6 +63,24 @@ func Init() {
 	}
 }
 
+func LoginAPIKey() bool {
+	if baseURL == "" || user.Token == "" {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodGet, baseURL+"/Users/"+user.Id, nil)
+	if err != nil {
+		log.Printf("Failed to initialize request: %v\n",err.Error())
+		return false
+	}
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Printf("Failed to send HTTP request: %v",err.Error())
+		return false
+	}
+	return resp.StatusCode == 200
+}
+
 func LoginCredentials(u string, p string) (err error) {
 	payloadBytes, err := json.Marshal(map[string]string{
 		"Username": u, "Pw": p,
@@ -143,7 +161,7 @@ func GetLibraries() (libraries []Item, err error) {
 	params.Add("SortOrder", "Ascending")
 	params.Add("SortBy", "SortName")
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	log.Printf("Trying to get libaries: %s\n",url)
+	log.Printf("Trying to get libaries: %s\n", url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		log.Printf("Failed to initialize request: %v\n", err.Error())
@@ -172,11 +190,11 @@ func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
 	params.Add("Recursive", "true")
 	params.Add("SortOrder", "Ascending")
 	// params.Add("SortBy", "SortName")
-	params.Add("SortBy",string(sortBy))
+	params.Add("SortBy", string(sortBy))
 	params.Add("IncludeItemTypes", "MusicAlbum")
 	params.Add("ParentId", library)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	log.Printf("Trying to get albums: %s\n",url)
+	log.Printf("Trying to get albums: %s\n", url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		log.Printf("Failed to initialize request: %v\n", err.Error())
@@ -204,11 +222,11 @@ func GetSongs(album string, sortBy SortBy) (songs []Item, err error) {
 	params.Add("StartIndex", "0")
 	params.Add("SortOrder", "Ascending")
 	// params.Add("SortBy", "DateCreated")
-	params.Add("SortBy",string(sortBy))
+	params.Add("SortBy", string(sortBy))
 	params.Add("MediaTypes", "Audio")
 	params.Add("ParentId", album)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
-	log.Printf("Trying to get songs: %s\n",url)
+	log.Printf("Trying to get songs: %s\n", url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		log.Printf("Failed to initialize request: %v\n", err.Error())

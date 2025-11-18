@@ -1,9 +1,10 @@
 package main
 
 import (
-	"fmt"
 	"log"
+	"os"
 
+	"github.com/UnaPepsi/gofin/api"
 	"github.com/UnaPepsi/gofin/models"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -15,8 +16,15 @@ func main() {
 		log.Fatalf("Couldn't access log file: %v", err.Error())
 	}
 	defer f.Close()
-	p := tea.NewProgram(models.LoginModel(), tea.WithAltScreen())
-	if err,_ := p.Run(); err != nil {
-		fmt.Printf("err")
+	api.Init()
+	if !api.LoginAPIKey() {
+		p := tea.NewProgram(models.LoginModel(), tea.WithAltScreen())
+		if _, err := p.Run(); err != nil {
+			log.Fatalf("An error ocurred: %v", err.Error())
+		}
+	}
+	p := tea.NewProgram(models.LibraryModel(), tea.WithAltScreen())
+	if _, err := p.Run(); err != nil {
+		log.Fatalf("An error ocurred: %v", err.Error())
 	}
 }
