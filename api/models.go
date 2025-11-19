@@ -21,22 +21,28 @@ type ItemsResponse struct {
 }
 
 type Item struct { //Libraries, Albums, Songs
-	Name string `json:"Name"`
-	Id   string `json:"Id"`
-	RunTimeTicks uint64 `json:"RunTimeTicks"` //for songs only
-	Artists []string `json:"Artists"` //for songs only
+	Name         string   `json:"Name"`
+	Id           string   `json:"Id"`
+	RunTimeTicks uint64   `json:"RunTimeTicks"` //for songs only
+	Artists      []string `json:"Artists"`      //for songs only
 }
 
-func (s Item) FormatDuration() string { //songs only obv
+// songs only obv
+func (s Item) FormatDuration() string {
 	totalSeconds := s.RunTimeTicks / 10_000 / 1_000
 	minutes := totalSeconds / 60
 	seconds := totalSeconds % 60
-	minutesF,secondsF := fmt.Sprintf("%d",minutes),fmt.Sprintf("%d",seconds)
+	minutesF, secondsF := fmt.Sprintf("%d", minutes), fmt.Sprintf("%d", seconds)
 	if minutes < 10 {
-		minutesF = "0"+minutesF
+		minutesF = "0" + minutesF
 	}
 	if seconds < 10 {
-		secondsF = "0"+secondsF
+		secondsF = "0" + secondsF
 	}
-	return minutesF+":"+secondsF
+	return minutesF + ":" + secondsF
+}
+
+// songs only
+func (s Item) FormatSeconds() uint {
+	return uint(s.RunTimeTicks) / 10_000 / 1_000
 }

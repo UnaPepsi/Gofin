@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os/exec"
+	"sync"
 )
 
 /*
@@ -19,10 +20,15 @@ https://mpv.io/manual/master/#commands-2
 var player *Player
 
 type Player struct {
-	socket string //socket address
-	conn   net.Conn
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
+	socket    string //socket address
+	conn      net.Conn
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	reqId     uint
+	reader    *bufio.Reader
+	responses map[uint]chan []byte
+	events    chan []byte
+	mu        sync.Mutex
 }
 
 func NewPlayer() *Player {
@@ -30,7 +36,9 @@ func NewPlayer() *Player {
 		return player
 	}
 	player = &Player{
-		socket: "/tmp/mpvsocket",
+		socket:    "/tmp/mpvsocket",
+		responses: make(map[uint]chan []byte),
+		events:    make(chan []byte),
 	}
 	return player
 }
@@ -71,6 +79,10 @@ func (p *Player) connect() bool { //has to be pointer for p.conn
 	if err != nil {
 		panic("Error while trying to connect to mpv: " + err.Error())
 	}
+	p.reader = bufio.NewReader(p.conn)
+	go p.startReader()
+	p.send("observe_property", 1, "pause")
+	p.send("observe_property", 2, "time-pos")
 	return true
 }
 
@@ -82,12 +94,27 @@ func (p *Player) Close() {
 	p.stdin.Close()
 }
 
-func (p *Player) send(cmd []any) []byte {
+func (p *Player) Events() <-chan []byte { //receive only channel
+	return p.events
+}
+
+func (p *Player) IsReady() bool {
+	return p.conn != nil
+}
+
+func (p *Player) send(cmd ...any) []byte {
+	p.mu.Lock()
+	p.reqId++
+	id := p.reqId
+	ch := make(chan []byte, 1)
+	p.responses[p.reqId] = ch
+	p.mu.Unlock()
 	if p.conn == nil {
 		panic("Not connected")
 	}
-	c, err := json.Marshal(map[string][]any{
-		"command": cmd,
+	c, err := json.Marshal(map[string]any{
+		"command":    cmd,
+		"request_id": p.reqId,
 	})
 	if err != nil {
 		panic("Error while formatting json!" + err.Error())
@@ -97,17 +124,42 @@ func (p *Player) send(cmd []any) []byte {
 	if err != nil {
 		panic("Error while sending command! Broken Pipe? " + err.Error())
 	}
-	reader := bufio.NewReader(p.conn)
-	resp, err := reader.ReadBytes('\n')
-	if err != nil {
-		panic("Error while reading response! Broken Pipe? " + err.Error())
-	}
+	resp := <-ch
+	p.mu.Lock()
+	delete(p.responses, id)
+	p.mu.Unlock()
 	return resp
 }
 
+func (p *Player) startReader() {
+	for {
+		resp, err := p.reader.ReadBytes('\n')
+		if err != nil {
+			panic("Error while reading from mpv! Broken Pipe? " + err.Error())
+		}
+		var msg map[string]any
+		if json.Unmarshal(resp, &msg) != nil {
+			continue
+		}
+		if id, ok := msg["request_id"]; ok { //for obverve-property, mpv does not return a request_id field, rather, an id we set when calling send()
+			//https://mpv.io/manual/master/#json-ipc-observe-property
+			reqId := uint(id.(float64)) //mpv returns floats
+			p.mu.Lock()
+			p.responses[reqId] <- resp
+			p.mu.Unlock()
+			continue
+		}
+		//message is an event
+		select { //to prevent deadlocks
+		case p.events <- resp:
+		default:
+		}
+	}
+}
+
 func (p *Player) VolumeAdd(v int16) int16 {
-	p.send([]any{"add", "volume", v})
-	currentVol := p.send([]any{"get_property", "volume"})
+	p.send("add", "volume", v)
+	currentVol := p.send("get_property", "volume")
 	var data map[string]*json.RawMessage //https://stackoverflow.com/questions/11066946/partly-json-unmarshal-into-a-map-in-go
 	err := json.Unmarshal(currentVol, &data)
 	if err != nil {
@@ -122,23 +174,23 @@ func (p *Player) VolumeAdd(v int16) int16 {
 }
 
 func (p *Player) VolumeSet(v int16) int16 {
-	p.send([]any{"set", "volume", v})
+	p.send("set", "volume", v)
 	return v
 }
 
 func (p *Player) TogglePause() {
-	p.send([]any{"cycle", "pause"})
+	p.send("cycle", "pause")
 }
 
 func (p *Player) ToggleMute() {
-	p.send([]any{"cycle", "mute"})
+	p.send("cycle", "mute")
 }
 
 func (p *Player) Stop() {
-	// p.send([]any{"stop", "keep-playlist"})
-	p.send([]any{"stop"})
+	// p.send("stop", "keep-playlist")
+	p.send("stop")
 }
 
 func (p *Player) Seek(seconds int) {
-	p.send([]any{"seek",seconds})
+	p.send("seek", seconds)
 }

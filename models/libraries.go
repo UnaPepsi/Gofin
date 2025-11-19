@@ -9,20 +9,16 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-var background = lipgloss.NewStyle().
-	BorderStyle(lipgloss.RoundedBorder()).
-	BorderForeground(lipgloss.Color("240"))
-
-type library struct {
+type Library struct {
 	table     table.Model
 	libraries map[string]string
 }
 
-func (l *library) Init() tea.Cmd {
+func (l *Library) Init() tea.Cmd {
 	return nil
 }
 
-func (l *library) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (l *Library) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -30,7 +26,13 @@ func (l *library) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return l, tea.Quit
 		case "enter":
 			log.Printf("Selected: %v. ID: %v", l.table.SelectedRow()[0], l.libraries[l.table.SelectedRow()[0]])
-			return l, nil
+			album := AlbumModel(l.libraries[l.table.SelectedRow()[0]])
+			return album, func() tea.Msg {
+				return tea.WindowSizeMsg{
+					Width:  l.table.Width()+2, //adding 2 we cancel the other 2 that gets substracted... xd
+					Height:  l.table.Height()+4,
+				}
+			}
 		}
 	case tea.WindowSizeMsg:
 		l.table.Columns()[0].Width = max(0, msg.Width-4)
@@ -42,16 +44,16 @@ func (l *library) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return l, cmd
 }
 
-func (l *library) View() string {
+func (l *Library) View() string {
 	return background.Render(l.table.View())
 }
 
-func LibraryModel() *library {
+func LibraryModel() *Library {
 	l, err := api.GetLibraries()
 	if err != nil {
-		return &library{} //I should probably handle it better
+		return &Library{} //I should probably handle it better
 	}
-	lib := &library{
+	lib := &Library{
 		libraries: make(map[string]string, len(l)),
 	}
 	rows := make([]table.Row, len(l))
@@ -60,7 +62,7 @@ func LibraryModel() *library {
 		lib.libraries[l[i].Name] = l[i].Id
 	}
 	lib.table = table.New(
-		table.WithColumns([]table.Column{{Title: "Name"}}),
+		table.WithColumns([]table.Column{{Title: "Libraries"}}),
 		table.WithRows(rows),
 		table.WithFocused(true),
 	)

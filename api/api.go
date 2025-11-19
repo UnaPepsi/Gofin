@@ -54,6 +54,13 @@ const (
 	Default              SortBy = "Default"
 )
 
+type SortOrder string
+
+const (
+	Ascending SortOrder = "Ascending"
+	Descending SortOrder = "Descending"
+)
+
 func Init() {
 	godotenv.Load()
 	baseURL = os.Getenv("BASE_URL")
@@ -184,11 +191,11 @@ func GetLibraries() (libraries []Item, err error) {
 	return
 }
 
-func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
+func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Item, err error) {
 	params := url.Values{}
 	params.Add("StartIndex", "0")
 	params.Add("Recursive", "true")
-	params.Add("SortOrder", "Ascending")
+	params.Add("SortOrder",string(sortOrder))
 	// params.Add("SortBy", "SortName")
 	params.Add("SortBy", string(sortBy))
 	params.Add("IncludeItemTypes", "MusicAlbum")
@@ -217,10 +224,11 @@ func GetAlbums(library string, sortBy SortBy) (albums []Item, err error) {
 	return
 }
 
-func GetSongs(album string, sortBy SortBy) (songs []Item, err error) {
+//TODO: maybe add a fake album thats just favorites?
+func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, err error) {
 	params := url.Values{}
 	params.Add("StartIndex", "0")
-	params.Add("SortOrder", "Ascending")
+	params.Add("SortOrder",string(sortOrder))
 	// params.Add("SortBy", "DateCreated")
 	params.Add("SortBy", string(sortBy))
 	params.Add("MediaTypes", "Audio")
