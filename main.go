@@ -6,6 +6,7 @@ import (
 	"github.com/UnaPepsi/gofin/api"
 	"github.com/UnaPepsi/gofin/models"
 	tea "github.com/charmbracelet/bubbletea"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 func main() {
@@ -15,6 +16,7 @@ func main() {
 		log.Fatalf("Couldn't access log file: %v", err.Error())
 	}
 	defer f.Close()
+	zone.NewGlobal()
 	api.Init()
 	if !api.LoginAPIKey() {
 		p := tea.NewProgram(models.LoginModel(), tea.WithAltScreen())
@@ -22,7 +24,7 @@ func main() {
 			log.Fatalf("An error ocurred: %v", err.Error())
 		}
 	}
-	p := tea.NewProgram(models.TabsModel(), tea.WithAltScreen())
+	p := tea.NewProgram(models.MainModel(), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := p.Run(); err != nil {
 		log.Fatalf("An error ocurred: %v", err.Error())
 	}

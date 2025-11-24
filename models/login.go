@@ -60,7 +60,7 @@ func (l *login) Init() tea.Cmd {
 func (l *login) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case LoggedIn:
-		lib := LibraryModel()
+		lib := MainModel()
 		return lib, func() tea.Msg {
 			return tea.WindowSizeMsg{
 				Width:  l.width,

@@ -1,79 +1,139 @@
 package models
 
 import (
-	"log"
+	"strings"
 
 	"github.com/UnaPepsi/gofin/api"
-	"github.com/charmbracelet/bubbles/table"
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	zone "github.com/lrstanley/bubblezone"
 )
 
-type Album struct {
-	table     table.Model
-	albums map[string]string
+type Albums struct {
+	Viewport viewport.Model
+	Cursor   int
+	Color    lipgloss.Color
+	Focused  bool
+	Data     []api.Item
+	Master   *Model
 }
 
-func (alb *Album) Init() tea.Cmd {
+func (a *Albums) Init() tea.Cmd {
+	a.Color = Unfocused
 	return nil
 }
 
-func (alb *Album) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.Viewport.Width = (a.Master.Width - 2) / 8
+
+		libHeight := lipgloss.Height(a.Master.Libraries.View())
+		searchHeight := lipgloss.Height(a.Master.Search.View())
+		height := a.Master.Height - 4 - (libHeight + searchHeight)
+
+		a.Viewport.Height = (height)
+		// view := a.View()
+		// a.Viewport.Height = lipgloss.Height(view)
 	case tea.KeyMsg:
+		if !a.Focused {
+			return a, nil
+		}
 		switch msg.String() {
-		case "ctrl+c":
-			return alb, tea.Quit
-		case "enter":
-			log.Printf("Selected: %v. ID: %v", alb.table.SelectedRow()[0], alb.albums[alb.table.SelectedRow()[0]])
-			album := TrackModel(alb.albums[alb.table.SelectedRow()[0]])
-			return album, func() tea.Msg {
-				return tea.WindowSizeMsg{
-					Width:  alb.table.Width()+2, //adding 2 we cancel the other 2 that gets substracted... xd
-					Height:  alb.table.Height()+4,
+		case "esc":
+			a.Unfocus()
+		case "k", "up":
+			if a.Cursor > 0 {
+				a.Cursor--
+				if a.Cursor < a.Viewport.YOffset {
+					a.Viewport.ScrollUp(1)
 				}
 			}
+			return a, nil
+		case "j", "down":
+			if a.Cursor < len(a.Data)-1 {
+				a.Cursor++
+				if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
+					a.Viewport.ScrollDown(1)
+				}
+			}
+			return a, nil
+		case "g":
+			a.Cursor = 0
+			a.Viewport.GotoTop()
+		case "G":
+			a.Cursor = len(a.Data) - 1
+			a.Viewport.GotoBottom()
+		case "enter":
+			a.Unfocus()
+			a.Master.Tracks.updateTracks(a.Data[a.Cursor].Id)
+			a.Master.Tracks.Focus()
 		}
-	case tea.WindowSizeMsg:
-		alb.table.Columns()[0].Width = max(0, msg.Width-4)
-		alb.table.SetWidth(max(0, msg.Width-2))
-		alb.table.SetHeight(max(0, msg.Height-2))
+	case tea.MouseMsg:
+		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
+			return a, nil
+		}
+		if zone.Get("albums").InBounds(msg) {
+			//TODO: get what item was clicked and select it
+			// tea.MouseAction(tea.MouseButtonWheelDown) or something for scrolling
+			a.Focus()
+		} else {
+			a.Unfocus()
+		}
 	}
-	table, cmd := alb.table.Update(msg)
-	alb.table = table
-	return alb, cmd
+	return a, nil
 }
 
-func (alb *Album) View() string {
-	return background.Render(alb.table.View())
+func (a *Albums) View() string {
+	// libHeight := lipgloss.Height(a.Master.Libraries.View())
+	// searchHeight := lipgloss.Height(a.Master.Search.View())
+	// height := a.Master.Height - 4 - (libHeight + searchHeight)
+
+	view := a.Viewport.View()
+	for i, alb := range a.Data {
+		if a.Cursor == i {
+			view = strings.Replace(view, alb.Name, FocusText.Render(alb.Name), i+1)
+			// builder.WriteString(alb.Name + "\n")
+		}
+	}
+	box := Div.
+		BorderForeground(a.Color).
+		// Width((a.Master.Width - 2) / 8).
+		// Height(height).
+		Render(view)
+
+	top := makeTopBorder("Albums", lipgloss.Width(box), a.Color)
+	lines := strings.Split(box, "\n")
+	lines[0] = top
+
+	out := strings.Join(lines, "\n")
+	return out
 }
 
-func AlbumModel(library string) *Album {
-	alb, err := api.GetAlbums(library,api.SortName,api.Ascending)
+func (a *Albums) updateAlbums(library string) {
+	var err error
+	a.Data, err = api.GetAlbums(library, api.SortName, api.Ascending)
 	if err != nil {
-		return &Album{} //I should probably handle it better
+		return
 	}
-	lib := &Album{
-		albums: make(map[string]string, len(alb)),
+	var builder strings.Builder
+	for i, alb := range a.Data {
+		builder.WriteString(alb.Name)
+		if i != len(a.Data)-1 { //avoid extra newline at the end of the list
+			builder.WriteRune('\n')
+		}
+
 	}
-	rows := make([]table.Row, len(alb))
-	for i := range alb {
-		rows[i] = table.Row{alb[i].Name}
-		lib.albums[alb[i].Name] = alb[i].Id
-	}
-	lib.table = table.New(
-		table.WithColumns([]table.Column{{Title: "Albums"}}),
-		table.WithRows(rows),
-		table.WithFocused(true),
-	)
-	s := table.DefaultStyles()
-	s.Header = s.Header.BorderBottom(true).
-		BorderForeground(lipgloss.Color("240")).
-		BorderStyle(lipgloss.NormalBorder())
-	s.Selected = s.Selected.
-		Foreground(lipgloss.Color("#00AED9")).
-		Bold(true)
-	lib.table.SetStyles(s)
-	return lib
+	a.Cursor = 0
+	a.Viewport.SetContent(builder.String())
 }
 
+func (a *Albums) Focus() {
+	a.Focused = true
+	a.Color = Focused
+}
+func (a *Albums) Unfocus() {
+	a.Focused = false
+	a.Color = Unfocused
+}
