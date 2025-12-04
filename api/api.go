@@ -57,7 +57,7 @@ const (
 type SortOrder string
 
 const (
-	Ascending SortOrder = "Ascending"
+	Ascending  SortOrder = "Ascending"
 	Descending SortOrder = "Descending"
 )
 
@@ -76,13 +76,13 @@ func LoginAPIKey() bool {
 	}
 	req, err := http.NewRequest(http.MethodGet, baseURL+"/Users/"+user.Id, nil)
 	if err != nil {
-		log.Printf("Failed to initialize request: %v\n",err.Error())
+		log.Printf("Failed to initialize request: %v\n", err.Error())
 		return false
 	}
 	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Printf("Failed to send HTTP request: %v",err.Error())
+		log.Printf("Failed to send HTTP request: %v", err.Error())
 		return false
 	}
 	return resp.StatusCode == 200
@@ -195,7 +195,7 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	params := url.Values{}
 	params.Add("StartIndex", "0")
 	params.Add("Recursive", "true")
-	params.Add("SortOrder",string(sortOrder))
+	params.Add("SortOrder", string(sortOrder))
 	// params.Add("SortBy", "SortName")
 	params.Add("SortBy", string(sortBy))
 	params.Add("IncludeItemTypes", "MusicAlbum")
@@ -224,11 +224,11 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	return
 }
 
-//TODO: maybe add a fake album thats just favorites?
+// TODO: maybe add a fake album thats just favorites?
 func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, err error) {
 	params := url.Values{}
 	params.Add("StartIndex", "0")
-	params.Add("SortOrder",string(sortOrder))
+	params.Add("SortOrder", string(sortOrder))
 	// params.Add("SortBy", "DateCreated")
 	params.Add("SortBy", string(sortBy))
 	params.Add("MediaTypes", "Audio")
@@ -257,6 +257,12 @@ func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, e
 	return
 }
 
+func GetSongURL(song string) string {
+	// return baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
+	return baseURL + "/Audio/" + song + "/stream?static=true"
+}
+
+// unused
 func GetSongBytes(song string) (b []byte, err error) {
 	url := baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
 	resp, err := http.Get(url)

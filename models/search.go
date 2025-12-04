@@ -48,6 +48,9 @@ func (s *Search) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	ti, cmd := s.TextInput.Update(msg)
+	if ti.Value() != s.TextInput.Value() {
+		s.Master.Tracks.filterTracks(ti.Value())
+	}
 	s.TextInput = ti
 	return s, cmd
 }
@@ -55,7 +58,7 @@ func (s *Search) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (s *Search) View() string {
 	box := Div.
 		BorderForeground(s.Color).
-		Width(s.Master.Width - 4).
+		Width(s.Master.Width - 2).
 		Height(lipgloss.Height("whoever is reading this. I love you")).
 		Render(s.TextInput.View())
 

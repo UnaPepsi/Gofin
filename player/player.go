@@ -3,179 +3,134 @@ package player
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net"
 	"os/exec"
 	"sync"
+	"time"
 )
 
-/*
-https://mpv.io/manual/master/#json-ipc
-https://mpv.io/manual/master/#json-ipc-set-property
-https://mpv.io/manual/master/#properties
-https://mpv.io/manual/master/#list-of-input-commands
-https://mpv.io/manual/master/#commands-2
-*/
+type Player struct {
+	socket   string
+	messages chan []byte
+	conn     net.Conn
+	reader   *bufio.Reader
+	mutex    sync.Mutex
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+}
 
 var player *Player
-
-type Player struct {
-	socket    string //socket address
-	conn      net.Conn
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	reqId     uint
-	reader    *bufio.Reader
-	responses map[uint]chan []byte
-	events    chan []byte
-	mu        sync.Mutex
-}
 
 func NewPlayer() *Player {
 	if player != nil {
 		return player
 	}
 	player = &Player{
-		socket:    "/tmp/mpvsocket",
-		responses: make(map[uint]chan []byte),
-		events:    make(chan []byte),
+		socket:   "/tmp/mpvsocket",
+		messages: make(chan []byte),
 	}
 	return player
 }
 
-func (p *Player) Play(b []byte) {
-	var err error
-	//TODO: https://mpv.io/manual/master/#list-of-events for play-queue
-	// https://mpv.io/manual/master/#command-interface-mpv-event-file-loaded use this to check which song is playing in gui
-	// or just use playerctl xd
-	// if p.cmd != nil {
-	// 	p.AddToQueue
-	// }
-	if p.cmd != nil {
-		p.Close() //TODO: queue
+func (p *Player) connect(startingSongUrl string) error {
+	log.Println("called!")
+	if p.conn != nil { //alr connected
+		log.Println("conn is not nil")
+		return nil
 	}
-	p.cmd = exec.Command("mpv", "--no-video", "--no-terminal", "--input-ipc-server="+p.socket, "-")
-	p.stdin, err = p.cmd.StdinPipe()
+	p.cmd = exec.Command("mpv", "--no-video", "--no-terminal", "--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket, startingSongUrl)
+	log.Println("attemptuing to start mpv")
+	err := p.cmd.Start()
 	if err != nil {
-		panic("Error while accessing pipe! " + err.Error())
+		log.Printf("Couldn't start mpv: %v\n", err.Error())
+		return err
 	}
-	if err := p.cmd.Start(); err != nil {
-		panic("Error executing mpv! " + err.Error())
+	for i := range 20 {
+		log.Println("attempting to connect")
+		p.conn, err = net.Dial("unix", p.socket)
+		time.Sleep(200 * time.Millisecond)
+		if err != nil {
+			log.Println("err connecting", err.Error())
+		}
+		if i == 20 {
+			return errors.New("Couldn't connect to mpv: " + err.Error())
+		}
 	}
-	_, err = p.stdin.Write(b) //we must write before starting the process... duh
-	if err != nil {
-		panic("Error while writing to stdin! " + err.Error())
-	}
-	p.stdin.Close()
-	p.connect()
-}
-
-func (p *Player) connect() bool { //has to be pointer for p.conn
-	var err error
-	if p.conn != nil {
-		panic("Already connected")
-	}
-	p.conn, err = net.Dial("unix", p.socket)
-	if err != nil {
-		panic("Error while trying to connect to mpv: " + err.Error())
-	}
+	log.Println("connected")
+	log.Println("done")
 	p.reader = bufio.NewReader(p.conn)
-	go p.startReader()
+	go p.listenMessages()
 	p.send("observe_property", 1, "pause")
 	p.send("observe_property", 2, "time-pos")
-	return true
+	p.send("observe_property", 3, "volume")
+	// p.send("enable_event", "file-loaded")
+	return nil
 }
 
-func (p *Player) Close() {
-	p.Stop()
-	p.conn.Close()
-	p.conn = nil
-	p.cmd.Process.Kill()
-	p.stdin.Close()
+func (p *Player) Messages() <-chan []byte { //receive only channel
+	return p.messages
 }
 
-func (p *Player) Events() <-chan []byte { //receive only channel
-	return p.events
-}
-
-func (p *Player) IsReady() bool {
-	return p.conn != nil
-}
-
-func (p *Player) send(cmd ...any) []byte {
-	p.mu.Lock()
-	p.reqId++
-	id := p.reqId
-	ch := make(chan []byte, 1)
-	p.responses[p.reqId] = ch
-	p.mu.Unlock()
+func (p *Player) send(cmd ...any) error {
 	if p.conn == nil {
-		panic("Not connected")
+		return errors.New("Player connection is nil")
 	}
-	c, err := json.Marshal(map[string]any{
-		"command":    cmd,
-		"request_id": p.reqId,
+	payload, err := json.Marshal(map[string]any{
+		"command": cmd,
+		// "request_id": p.reqId,
 	})
 	if err != nil {
-		panic("Error while formatting json!" + err.Error())
+		return errors.New("Couldn't Marshal command: " + err.Error())
 	}
-	c = append(c, '\n')
-	_, err = p.conn.Write(c)
-	if err != nil {
-		panic("Error while sending command! Broken Pipe? " + err.Error())
+	payload = append(payload, '\n')
+	if _, err := p.conn.Write(payload); err != nil {
+		return errors.New("Couldn't write to conn: " + err.Error())
 	}
-	resp := <-ch
-	p.mu.Lock()
-	delete(p.responses, id)
-	p.mu.Unlock()
-	return resp
+	return nil
 }
 
-func (p *Player) startReader() {
+func (p *Player) listenMessages() {
 	for {
 		resp, err := p.reader.ReadBytes('\n')
 		if err != nil {
-			panic("Error while reading from mpv! Broken Pipe? " + err.Error())
+
 		}
 		var msg map[string]any
 		if json.Unmarshal(resp, &msg) != nil {
 			continue
 		}
-		if id, ok := msg["request_id"]; ok { //for obverve-property, mpv does not return a request_id field, rather, an id we set when calling send()
-			//https://mpv.io/manual/master/#json-ipc-observe-property
-			reqId := uint(id.(float64)) //mpv returns floats
-			p.mu.Lock()
-			p.responses[reqId] <- resp
-			p.mu.Unlock()
+		if _, ok := msg["error"]; ok { //message is not an event, we ignore it
 			continue
 		}
-		//message is an event
-		select { //to prevent deadlocks
-		case p.events <- resp:
-		default:
+		if msg["data"] == nil { //when switching tracks, a time-pos event with no data was sent, idk
+			continue
 		}
+		p.messages <- resp
 	}
 }
 
-func (p *Player) VolumeAdd(v int16) int16 {
+func (p *Player) Play(url string) {
+	log.Println("play called")
+	p.mutex.Lock()
+	if p.conn != nil {
+		defer p.send("loadfile", url, "append-play")
+	}
+	var err error
+	if err = p.connect(url); err != nil {
+		log.Println(err.Error())
+	}
+	p.mutex.Unlock()
+}
+
+func (p *Player) VolumeAdd(v int16) {
 	p.send("add", "volume", v)
-	currentVol := p.send("get_property", "volume")
-	var data map[string]*json.RawMessage //https://stackoverflow.com/questions/11066946/partly-json-unmarshal-into-a-map-in-go
-	err := json.Unmarshal(currentVol, &data)
-	if err != nil {
-		panic("Error while trying to get json!: " + err.Error())
-	}
-	var vol float32
-	err = json.Unmarshal(*data["data"], &vol)
-	if err != nil {
-		panic("Error while trying to get json!: " + err.Error())
-	}
-	return int16(vol)
 }
 
-func (p *Player) VolumeSet(v int16) int16 {
+func (p *Player) VolumeSet(v int16) {
 	p.send("set", "volume", v)
-	return v
 }
 
 func (p *Player) TogglePause() {
@@ -189,8 +144,14 @@ func (p *Player) ToggleMute() {
 func (p *Player) Stop() {
 	// p.send("stop", "keep-playlist")
 	p.send("stop")
+	// p.send("seek", 99, "absolute-percent")
 }
 
 func (p *Player) Seek(seconds int) {
 	p.send("seek", seconds)
+}
+
+func (p *Player) Skip() {
+	// p.send("playlist-next","force")
+	p.send("playlist-next")
 }

@@ -31,7 +31,7 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		libHeight := lipgloss.Height(a.Master.Libraries.View())
 		searchHeight := lipgloss.Height(a.Master.Search.View())
-		height := a.Master.Height - 4 - (libHeight + searchHeight)
+		height := a.Master.Height - 6 - (libHeight + searchHeight)
 
 		a.Viewport.Height = (height)
 		// view := a.View()

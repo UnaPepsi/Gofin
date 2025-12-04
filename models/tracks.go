@@ -1,9 +1,11 @@
 package models
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/UnaPepsi/gofin/api"
+	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -14,12 +16,11 @@ type Tracks struct {
 	Table   *table.Model
 	Color   lipgloss.Color
 	Focused bool
-	Items   []TrackInfo
+	Items   map[string]TrackInfo
 	Master  *Model
 }
 
 type TrackInfo struct {
-	Name      string
 	Id        string
 	Artists   []string
 	DurationS uint
@@ -31,7 +32,8 @@ func (t *Tracks) Init() tea.Cmd {
 	s := table.Styles{}
 	s.Header = lipgloss.NewStyle().
 		Foreground(Secondary).
-		Bold(true)
+		Bold(true).
+		Align(lipgloss.Right)
 	s.Selected = lipgloss.NewStyle().
 		Foreground(Focused).
 		Bold(false)
@@ -46,7 +48,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// t.Table.SetWidth(msg.Width - ((msg.Width - 2) / 8) - 8)
 		// t.Table.SetWidth(lipgloss.Width(t.Master.Libraries.View()))
 		// t.Table.SetHeight(msg.Height - 7)
-		width := t.Master.Width - lipgloss.Width(t.Master.Libraries.View()) - 4
+		width := t.Master.Width - lipgloss.Width(t.Master.Libraries.View()) - 2
 		height := lipgloss.Height(t.Master.Libraries.View()) + lipgloss.Height(t.Master.Albums.View()) - 2
 		t.Table.SetWidth(width)
 		t.Table.SetHeight(height)
@@ -65,6 +67,18 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "esc":
 			t.Unfocus()
+		case "enter":
+			go func () {
+				p := player.NewPlayer()
+				song := t.Items[t.Table.SelectedRow()[0]]
+				p.Play(api.GetSongURL(song.Id))
+				t.Master.Mediabar.NowPlaying = t.Table.SelectedRow()[0]
+				t.Master.Mediabar.DurationS = int(song.DurationS)
+			}()
+			return t, nil
+		case "s":
+			p := player.NewPlayer()
+			p.Skip()
 		}
 	case tea.MouseMsg:
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
@@ -104,11 +118,10 @@ func (t *Tracks) updateTracks(album string) {
 		return
 	}
 
-	t.Items = make([]TrackInfo, len(tracks))
+	t.Items = make(map[string]TrackInfo, len(tracks))
 	rows := make([]table.Row, len(tracks))
 	for i, track := range tracks {
-		t.Items[i] = TrackInfo{
-			Name:      track.Name,
+		t.Items[track.Name] = TrackInfo{
 			Id:        track.Id,
 			Artists:   track.Artists,
 			DurationS: track.FormatSeconds(),
@@ -118,6 +131,32 @@ func (t *Tracks) updateTracks(album string) {
 
 	t.Table.SetRows(rows)
 	t.Table.GotoTop()
+}
+
+func (t *Tracks) filterTracks(name string) {
+	rows := make([]table.Row, 0)
+	var track TrackInfo
+	for key := range t.Items {
+		track = t.Items[key]
+		if strings.Contains(key, name) {
+			rows = append(rows, table.Row{key, strings.Join(track.Artists, ", "), FormatDurationSeconds(int(track.DurationS))})
+		}
+	}
+	t.Table.SetRows(rows)
+	t.Table.GotoTop()
+}
+
+func FormatDurationSeconds(totalSeconds int) string {
+	minutes := totalSeconds / 60
+	seconds := totalSeconds % 60
+	minutesF, secondsF := fmt.Sprintf("%d", minutes), fmt.Sprintf("%d", seconds)
+	if minutes < 10 {
+		minutesF = "0" + minutesF
+	}
+	if seconds < 10 {
+		secondsF = "0" + secondsF
+	}
+	return minutesF + ":" + secondsF
 }
 
 func (t *Tracks) Focus() {

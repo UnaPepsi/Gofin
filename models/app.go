@@ -1,11 +1,13 @@
 package models
 
 import (
+	"strings"
+
+	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
-	"strings"
 )
 
 const (
@@ -26,14 +28,17 @@ type Model struct {
 	Libraries *Libraries
 	Albums    *Albums
 	Tracks    *Tracks
+	Mediabar  *Mediabar
 }
 
 func (m *Model) Init() tea.Cmd {
-	m.Search.Init()
-	m.Libraries.Init()
-	m.Albums.Init()
-	m.Tracks.Init()
-	return nil
+	return tea.Batch(
+		m.Search.Init(),
+		m.Libraries.Init(),
+		m.Albums.Init(),
+		m.Tracks.Init(),
+		m.Mediabar.Init(),
+	)
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -41,43 +46,80 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":
+			player.NewPlayer().Stop()
 			return m, tea.Quit
 		case "/":
 			if !m.Search.TextInput.Focused() {
 				m.Search.TextInput.Focus()
 				m.Search.Color = Focused
+				m.Albums.Unfocus()
+				m.Libraries.Unfocus()
+				m.Tracks.Unfocus()
 				return m, textinput.Blink
+			}
+		case "l":
+			if !m.Search.TextInput.Focused() {
+				m.Libraries.Focus()
+				m.Albums.Unfocus()
+				m.Tracks.Unfocus()
+			}
+		case "a":
+			if !m.Search.TextInput.Focused() {
+				m.Albums.Focus()
+				m.Libraries.Unfocus()
+				m.Tracks.Unfocus()
+			}
+		case "t":
+			if !m.Search.TextInput.Focused() {
+				m.Tracks.Focus()
+				m.Albums.Unfocus()
+				m.Libraries.Unfocus()
 			}
 		}
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
 		m.Height = msg.Height
+		m.updateAll(msg)
 	case tea.MouseMsg:
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
 			return m, nil
 		}
 	}
-	var cmds [4]tea.Cmd
-	lib, cmd := m.Libraries.Update(msg)
-	m.Libraries = lib.(*Libraries)
-	cmds[0] = cmd
-	alb, cmd := m.Albums.Update(msg)
-	m.Albums = alb.(*Albums)
-	cmds[1] = cmd
-	track, cmd := m.Tracks.Update(msg)
-	m.Tracks = track.(*Tracks)
-	cmds[2] = cmd
-	search, cmd := m.Search.Update(msg)
-	m.Search = search.(*Search)
-	cmds[3] = cmd
-	return m, tea.Batch(cmds[:]...)
+	// return m, tea.Batch(cmds[:]...)
+	return m, m.updateFocusedOnly(msg)
+}
+
+func (m *Model) updateFocusedOnly(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	switch {
+	case m.Libraries.Focused:
+		_, cmd = m.Libraries.Update(msg)
+	case m.Albums.Focused:
+		_, cmd = m.Albums.Update(msg)
+	case m.Tracks.Focused:
+		_, cmd = m.Tracks.Update(msg)
+	case m.Search.TextInput.Focused():
+		_, cmd = m.Search.Update(msg)
+	}
+
+	updated, mbCmd := m.Mediabar.Update(msg)
+	m.Mediabar = updated
+	return tea.Batch(cmd,mbCmd)
+}
+
+func (m *Model) updateAll(msg tea.Msg) {
+	m.Libraries.Update(msg)
+	m.Albums.Update(msg)
+	m.Tracks.Update(msg)
+	m.Search.Update(msg)
+	m.Mediabar.Update(msg)
 }
 
 func (m *Model) View() string {
 	return zone.Scan(
 		lipgloss.JoinVertical(
 			lipgloss.Left,
-			zone.Mark("search",m.Search.View()),
+			zone.Mark("search", m.Search.View()),
 			lipgloss.JoinHorizontal(
 				lipgloss.Top,
 				lipgloss.JoinVertical(
@@ -87,6 +129,7 @@ func (m *Model) View() string {
 				),
 				zone.Mark("tracks", m.Tracks.View()),
 			),
+			zone.Mark("mediabar", m.Mediabar.View()),
 		),
 	)
 }
@@ -97,17 +140,23 @@ func MainModel() *Model {
 		Libraries: &Libraries{},
 		Albums:    &Albums{},
 		Tracks:    &Tracks{},
+		Mediabar:  &Mediabar{},
 	}
 	m.Albums.Master = m
 	m.Libraries.Master = m
 	m.Search.Master = m
 	m.Tracks.Master = m
+	// m.Mediabar.Master = m
 	return m
 }
 
 func makeTopBorder(title string, totalWidth int, color lipgloss.Color) string {
 	totalWidth-- //offset of 1 fixes it idk
-	title = "╭─ " + title + " "
+	if len(title) == 0 {
+		title = "╭─" + title
+	} else {
+		title = "╭─ " + title + " "
+	}
 	titleWidth := lipgloss.Width(title)
 	right := strings.Repeat("─", max(totalWidth-titleWidth, 0)) + "╮"
 	return lipgloss.NewStyle().Foreground(color).Render(title + right)
