@@ -13,11 +13,13 @@ import (
 )
 
 type Tracks struct {
-	Table   *table.Model
-	Color   lipgloss.Color
-	Focused bool
-	Items   map[string]TrackInfo
-	Master  *Model
+	Table          *table.Model
+	Color          lipgloss.Color
+	Focused        bool
+	Items          map[string]TrackInfo
+	ItemsOrganized []table.Row //to avoid tracks being shuffled when searching
+	Master         *Model
+	Queue          []string
 }
 
 type TrackInfo struct {
@@ -27,6 +29,7 @@ type TrackInfo struct {
 }
 
 func (t *Tracks) Init() tea.Cmd {
+	t.Queue = make([]string, 0)
 	ti := table.New()
 	t.Table = &ti
 	s := table.Styles{}
@@ -39,6 +42,25 @@ func (t *Tracks) Init() tea.Cmd {
 		Bold(false)
 	t.Table.SetStyles(s)
 	t.Color = Unfocused
+	p := player.NewPlayer()
+	go func() {
+		messages := make(chan map[string]any, 10)
+		p.Subscribe(messages)
+		for msg := range messages {
+			if eventType, ok := msg["event"]; ok {
+				switch eventType {
+				case "end-file":
+					if msg["reason"] == "eof" { //"eof" & "stop"
+						p := player.NewPlayer()
+						if !p.IsPlaylistFinished() || len(t.Queue) > 0 {
+							t.Queue = t.Queue[1:]
+							t.Master.Mediabar.NowPlayingFallback = t.Queue[0]
+						}
+					}
+				}
+			}
+		}
+	}()
 	return nil
 }
 
@@ -64,21 +86,43 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !t.Focused {
 			return t, nil
 		}
+		p := player.NewPlayer()
 		switch msg.String() {
 		case "esc":
 			t.Unfocus()
 		case "enter":
-			go func () {
-				p := player.NewPlayer()
+			clear(t.Queue)
+			go func() {
+				p.Stop()
 				song := t.Items[t.Table.SelectedRow()[0]]
 				p.Play(api.GetSongURL(song.Id))
-				t.Master.Mediabar.NowPlaying = t.Table.SelectedRow()[0]
-				t.Master.Mediabar.DurationS = int(song.DurationS)
+
+				t.Master.Mediabar.NowPlayingFallback = t.Table.SelectedRow()[0]
+			}()
+		case "A":
+			t.Queue = append(t.Queue, t.Table.SelectedRow()[0])
+			go func() {
+				song := t.Items[t.Table.SelectedRow()[0]]
+				p.Play(api.GetSongURL(song.Id))
+
 			}()
 			return t, nil
-		case "s":
-			p := player.NewPlayer()
+		case "S":
 			p.Skip()
+		case "P":
+			p.Previous()
+		case "p":
+			p.TogglePause()
+		case "m":
+			p.ToggleMute()
+		case "shift+down":
+			p.VolumeAdd(-5)
+		case "shift+up":
+			p.VolumeAdd(5)
+		case "shift+left":
+			p.SeekRelative(-5)
+		case "shift+right":
+			p.SeekRelative(5)
 		}
 	case tea.MouseMsg:
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
@@ -119,27 +163,31 @@ func (t *Tracks) updateTracks(album string) {
 	}
 
 	t.Items = make(map[string]TrackInfo, len(tracks))
-	rows := make([]table.Row, len(tracks))
+	t.ItemsOrganized = make([]table.Row, len(tracks))
 	for i, track := range tracks {
 		t.Items[track.Name] = TrackInfo{
 			Id:        track.Id,
 			Artists:   track.Artists,
 			DurationS: track.FormatSeconds(),
 		}
-		rows[i] = table.Row{track.Name, strings.Join(track.Artists, ", "), track.FormatDuration()}
+		t.ItemsOrganized[i] = table.Row{track.Name, strings.Join(track.Artists, ", "), track.FormatDuration()}
 	}
 
-	t.Table.SetRows(rows)
+	t.Table.SetRows(t.ItemsOrganized)
 	t.Table.GotoTop()
 }
 
 func (t *Tracks) filterTracks(name string) {
+	if len(name) == 0 {
+		t.Table.SetRows(t.ItemsOrganized)
+		t.Table.GotoTop()
+		return
+	}
+
 	rows := make([]table.Row, 0)
-	var track TrackInfo
-	for key := range t.Items {
-		track = t.Items[key]
-		if strings.Contains(key, name) {
-			rows = append(rows, table.Row{key, strings.Join(track.Artists, ", "), FormatDurationSeconds(int(track.DurationS))})
+	for i, track := range t.ItemsOrganized {
+		if strings.Contains(track[0], name) {
+			rows = append(rows, t.ItemsOrganized[i])
 		}
 	}
 	t.Table.SetRows(rows)

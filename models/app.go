@@ -14,6 +14,7 @@ const (
 	Focused   lipgloss.Color = lipgloss.Color("#00AED9")
 	Secondary lipgloss.Color = lipgloss.Color("#5AC9E2")
 	Unfocused lipgloss.Color = lipgloss.Color("240")
+	Red lipgloss.Color = lipgloss.Color("#FF5555")
 )
 
 var (
@@ -84,6 +85,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
 			return m, nil
 		}
+		m.updateAll(msg)
 	}
 	// return m, tea.Batch(cmds[:]...)
 	return m, m.updateFocusedOnly(msg)
@@ -147,6 +149,7 @@ func MainModel() *Model {
 	m.Search.Master = m
 	m.Tracks.Master = m
 	// m.Mediabar.Master = m
+	m.Libraries.Focus()
 	return m
 }
 

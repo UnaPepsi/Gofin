@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -13,13 +14,16 @@ import (
 )
 
 type Player struct {
-	socket   string
-	messages chan []byte
-	conn     net.Conn
-	reader   *bufio.Reader
-	mutex    sync.Mutex
-	cmd      *exec.Cmd
-	stdin    io.WriteCloser
+	socket        string
+	conn          net.Conn
+	reader        *bufio.Reader
+	playerMutex   sync.Mutex
+	mpvMutex      sync.Mutex
+	cmd           *exec.Cmd
+	stdin         io.WriteCloser
+	subscriptions []chan map[string]any
+	currentReq    int
+	requests      map[int]chan map[string]any
 }
 
 var player *Player
@@ -29,8 +33,9 @@ func NewPlayer() *Player {
 		return player
 	}
 	player = &Player{
-		socket:   "/tmp/mpvsocket",
-		messages: make(chan []byte),
+		socket:        "/tmp/mpvsocket",
+		subscriptions: make([]chan map[string]any, 0),
+		requests: make(map[int]chan map[string]any),
 	}
 	return player
 }
@@ -41,13 +46,14 @@ func (p *Player) connect(startingSongUrl string) error {
 		log.Println("conn is not nil")
 		return nil
 	}
-	p.cmd = exec.Command("mpv", "--no-video", "--no-terminal", "--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket, startingSongUrl)
+	p.cmd = exec.Command("mpv", "--no-video", "--no-terminal", "--keep-open=yes", "--keep-open-pause=no", "--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket, startingSongUrl)
 	log.Println("attemptuing to start mpv")
 	err := p.cmd.Start()
 	if err != nil {
 		log.Printf("Couldn't start mpv: %v\n", err.Error())
 		return err
 	}
+
 	for i := range 20 {
 		log.Println("attempting to connect")
 		p.conn, err = net.Dial("unix", p.socket)
@@ -66,55 +72,78 @@ func (p *Player) connect(startingSongUrl string) error {
 	p.send("observe_property", 1, "pause")
 	p.send("observe_property", 2, "time-pos")
 	p.send("observe_property", 3, "volume")
+	p.send("observe_property", 4, "duration")
+	p.send("observe_property", 5, "media-title")
+	p.send("observe_property", 6, "mute")
 	// p.send("enable_event", "file-loaded")
 	return nil
 }
 
-func (p *Player) Messages() <-chan []byte { //receive only channel
-	return p.messages
+func (p *Player) Subscribe(msg chan map[string]any) {
+	p.subscriptions = append(p.subscriptions, msg)
 }
 
-func (p *Player) send(cmd ...any) error {
+func (p *Player) send(cmd ...any) (map[string]any, error) {
 	if p.conn == nil {
-		return errors.New("Player connection is nil")
+		return nil, errors.New("Player connection is nil")
 	}
+	p.mpvMutex.Lock()
+	reqId := p.currentReq
+	respChan := make(chan map[string]any, 1)
+	p.requests[reqId] = respChan
+	p.currentReq++
+	p.mpvMutex.Unlock()
 	payload, err := json.Marshal(map[string]any{
-		"command": cmd,
-		// "request_id": p.reqId,
+		"command":    cmd,
+		"request_id": reqId,
 	})
 	if err != nil {
-		return errors.New("Couldn't Marshal command: " + err.Error())
+		return nil, errors.New("Couldn't Marshal command: " + err.Error())
 	}
 	payload = append(payload, '\n')
 	if _, err := p.conn.Write(payload); err != nil {
-		return errors.New("Couldn't write to conn: " + err.Error())
+		return nil, errors.New("Couldn't write to conn: " + err.Error())
 	}
-	return nil
+	resp := <-respChan
+	p.mpvMutex.Lock()
+	delete(p.requests, reqId)
+	p.mpvMutex.Unlock()
+	return resp, nil
 }
 
 func (p *Player) listenMessages() {
 	for {
 		resp, err := p.reader.ReadBytes('\n')
 		if err != nil {
-
+			continue
 		}
 		var msg map[string]any
 		if json.Unmarshal(resp, &msg) != nil {
 			continue
 		}
-		if _, ok := msg["error"]; ok { //message is not an event, we ignore it
+
+		if msg["data"] == nil && msg["event"] == "property-change" { //when switching tracks, a time-pos event with no data was sent, idk
 			continue
 		}
-		if msg["data"] == nil { //when switching tracks, a time-pos event with no data was sent, idk
+
+		if id, ok := msg["request_id"]; ok { //message is not an event
+			p.requests[int(id.(float64))] <- msg
 			continue
 		}
-		p.messages <- resp
+
+		for _, sub := range p.subscriptions {
+			select {
+			case sub <- msg:
+			default:
+				log.Println("Subscriber is full. Skipping")
+			}
+		}
 	}
 }
 
 func (p *Player) Play(url string) {
 	log.Println("play called")
-	p.mutex.Lock()
+	p.playerMutex.Lock()
 	if p.conn != nil {
 		defer p.send("loadfile", url, "append-play")
 	}
@@ -122,7 +151,7 @@ func (p *Player) Play(url string) {
 	if err = p.connect(url); err != nil {
 		log.Println(err.Error())
 	}
-	p.mutex.Unlock()
+	p.playerMutex.Unlock()
 }
 
 func (p *Player) VolumeAdd(v int16) {
@@ -147,11 +176,37 @@ func (p *Player) Stop() {
 	// p.send("seek", 99, "absolute-percent")
 }
 
-func (p *Player) Seek(seconds int) {
+func (p *Player) SeekRelative(seconds int) {
 	p.send("seek", seconds)
+}
+
+func (p *Player) SeekPercent(percent float64) {
+	p.send("seek", percent, "absolute-percent")
 }
 
 func (p *Player) Skip() {
 	// p.send("playlist-next","force")
 	p.send("playlist-next")
+}
+
+func (p *Player) Previous() {
+	p.send("playlist-prev")
+}
+
+func (p *Player) IsPlaylistFinished() bool {
+	count, err := p.send("get_property", "playlist/count")
+	if err != nil {
+		log.Printf("Couldn't get playlist length: %v\n", err.Error())
+		return false
+	}
+	countData := int(count["data"].(float64))
+
+	status, err := p.send("get_property", fmt.Sprintf("playlist/%d/current", countData))
+	if err != nil {
+		log.Printf("Couldn't get playlist status for index %d: %v\n", countData, err.Error())
+		return false
+	}
+
+	val, ok := status["data"]
+	return status["error"] != "property unavailable" && ok && val.(bool)
 }

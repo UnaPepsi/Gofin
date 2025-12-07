@@ -30,8 +30,11 @@ func (s *Search) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			s.TextInput.Blur()
-			s.Color = Unfocused
+			s.Unfocus()
+			return s, nil
+		case "enter":
+			s.Unfocus()
+			s.Master.Tracks.Focus()
 			return s, nil
 		}
 	case tea.MouseMsg:
@@ -68,4 +71,14 @@ func (s *Search) View() string {
 
 	out := strings.Join(lines, "\n")
 	return out
+}
+
+func (s *Search) Focus() {
+	s.TextInput.Focus()
+	s.Color = Focused
+}
+
+func (s *Search) Unfocus() {
+	s.TextInput.Blur()
+	s.Color = Unfocused
 }

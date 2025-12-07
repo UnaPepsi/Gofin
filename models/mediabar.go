@@ -1,7 +1,7 @@
 package models
 
 import (
-	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -10,37 +10,50 @@ import (
 	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 type Mediabar struct {
-	Progress      progress.Model
-	DurationS     int
-	Paused        bool
-	CurrentSecond float64
-	NowPlaying    string
-	Color         lipgloss.Color
+	Progress           progress.Model
+	DurationSeconds    float64
+	Paused             bool
+	CurrentSecond      float64
+	NowPlaying         string
+	NowPlayingFallback string //sometimes mpv can't get a track's title
+	Muted              bool
+	Color              lipgloss.Color
 }
 
 type tickMsg time.Time
 
 func (m *Mediabar) Init() tea.Cmd {
 	m.Paused = true
-	m.Progress = progress.New(progress.WithScaledGradient("#00AED9","#5AC9E2"),progress.WithoutPercentage())
+	m.Color = Unfocused
+	m.Progress = progress.New(progress.WithScaledGradient("#00AED9", "#5AC9E2"), progress.WithoutPercentage())
 	go func() {
 		p := player.NewPlayer()
-		for event := range p.Messages() {
-			var msg map[string]any
-			if err := json.Unmarshal(event, &msg); err != nil {
-				log.Printf("Couldn't decode event: %v... Waiting 1 second and skipping", err.Error())
-				time.Sleep(1 * time.Second)
-				continue
-			}
+		messages := make(chan map[string]any, 10)
+		p.Subscribe(messages)
+		for msg := range messages {
 			if eventName, ok := msg["name"]; ok {
 				switch eventName {
 				case "pause":
 					m.Paused = msg["data"].(bool)
 				case "time-pos":
 					m.CurrentSecond = msg["data"].(float64)
+				case "duration":
+					m.DurationSeconds = msg["data"].(float64)
+				case "media-title":
+					if msg["data"] == "stream?static=true" { //sometimes mpv can't get a track's title
+						m.NowPlaying = m.NowPlayingFallback
+					} else {
+						m.NowPlaying = msg["data"].(string)
+					}
+				case "mute", "volume":
+					data := msg["data"]
+					muted, mOk := data.(bool)
+					vol, vOk := data.(float64)
+					m.Muted = (mOk && muted) || (vOk && vol <= 0) 
 				}
 			}
 		}
@@ -52,6 +65,20 @@ func (m *Mediabar) Update(msg tea.Msg) (*Mediabar, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.Progress.Width = msg.Width - 2
+	case tea.MouseMsg:
+		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
+			return m, nil
+		}
+		z := zone.Get("mediabar")
+		if !z.InBounds(msg) {
+			return m, nil
+		}
+		x, _ := z.Pos(msg)
+		endX := z.EndX
+		percent := float64(x) / float64(endX) * 100
+		log.Println(x, endX, percent)
+		p := player.NewPlayer()
+		p.SeekPercent(percent)
 	case tickMsg:
 		return m, m.tickCmd()
 	}
@@ -59,7 +86,10 @@ func (m *Mediabar) Update(msg tea.Msg) (*Mediabar, tea.Cmd) {
 }
 
 func (m *Mediabar) View() string {
+	// log.Println(m.Color,"color",m.NowPlaying,"np")
 	switch {
+	case m.Muted:
+		m.Color = Red
 	case m.NowPlaying == "":
 		m.Color = Unfocused
 	case m.Paused:
@@ -72,11 +102,19 @@ func (m *Mediabar) View() string {
 		Height(1).
 		Render(lipgloss.JoinVertical(
 			lipgloss.Center,
-			m.Progress.ViewAs(m.CurrentSecond / float64(m.DurationS)),
+			m.Progress.ViewAs(m.CurrentSecond/float64(m.DurationSeconds)),
 		))
-		
-	//TODO: add formatted seconds/formatted duration after nowplaying title
-	top := makeTopBorder(m.NowPlaying, lipgloss.Width(box), m.Color)
+
+	var formatted string
+	if m.NowPlaying == "" {
+		formatted = ""
+	} else {
+		currentF := FormatDurationSeconds(int(m.CurrentSecond))
+		durationF := FormatDurationSeconds(int(m.DurationSeconds))
+		formatted = fmt.Sprintf("%s (%s/%s)", m.NowPlaying, currentF, durationF)
+	}
+
+	top := makeTopBorder(formatted, lipgloss.Width(box), m.Color)
 	lines := strings.Split(box, "\n")
 	lines[0] = top
 
@@ -85,7 +123,7 @@ func (m *Mediabar) View() string {
 }
 
 func (m *Mediabar) tickCmd() tea.Cmd {
-	return tea.Tick(500 * time.Millisecond, func(t time.Time) tea.Msg {
+	return tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg {
 		return tickMsg(t)
 	})
 }
