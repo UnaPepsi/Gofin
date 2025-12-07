@@ -19,7 +19,6 @@ type Tracks struct {
 	Items          map[string]TrackInfo
 	ItemsOrganized []table.Row //to avoid tracks being shuffled when searching
 	Master         *Model
-	Queue          []string
 }
 
 type TrackInfo struct {
@@ -29,7 +28,6 @@ type TrackInfo struct {
 }
 
 func (t *Tracks) Init() tea.Cmd {
-	t.Queue = make([]string, 0)
 	ti := table.New()
 	t.Table = &ti
 	s := table.Styles{}
@@ -47,16 +45,26 @@ func (t *Tracks) Init() tea.Cmd {
 		messages := make(chan map[string]any, 10)
 		p.Subscribe(messages)
 		for msg := range messages {
-			if eventType, ok := msg["event"]; ok {
-				switch eventType {
-				case "end-file":
-					if msg["reason"] == "eof" { //"eof" & "stop"
-						p := player.NewPlayer()
-						if !p.IsPlaylistFinished() || len(t.Queue) > 0 {
-							t.Queue = t.Queue[1:]
-							t.Master.Mediabar.NowPlayingFallback = t.Queue[0]
+			if eventName, ok := msg["name"]; ok {
+				switch eventName {
+				case "eof-reached":
+					if !p.IsPlaylistFinished() || !msg["data"].(bool) {
+						continue
+					}
+					np := t.Master.Mediabar.NowPlaying
+					var next string
+					if t.ItemsOrganized[len(t.ItemsOrganized)-1][0] == np {
+						next = t.ItemsOrganized[0][0]
+					} else {
+						for i, row := range t.ItemsOrganized {
+							if row[0] == np {
+								next = t.ItemsOrganized[i+1][0]
+								break
+							}
 						}
 					}
+					url := api.GetSongURL(t.Items[next].Id)
+					p.PlayNext(url)
 				}
 			}
 		}
@@ -67,9 +75,6 @@ func (t *Tracks) Init() tea.Cmd {
 func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		// t.Table.SetWidth(msg.Width - ((msg.Width - 2) / 8) - 8)
-		// t.Table.SetWidth(lipgloss.Width(t.Master.Libraries.View()))
-		// t.Table.SetHeight(msg.Height - 7)
 		width := t.Master.Width - lipgloss.Width(t.Master.Libraries.View()) - 2
 		height := lipgloss.Height(t.Master.Libraries.View()) + lipgloss.Height(t.Master.Albums.View()) - 2
 		t.Table.SetWidth(width)
@@ -91,22 +96,18 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			t.Unfocus()
 		case "enter":
-			clear(t.Queue)
+			song := t.Table.SelectedRow()[0]
 			go func() {
+				url := api.GetSongURL(t.Items[song].Id)
 				p.Stop()
-				song := t.Items[t.Table.SelectedRow()[0]]
-				p.Play(api.GetSongURL(song.Id))
-
-				t.Master.Mediabar.NowPlayingFallback = t.Table.SelectedRow()[0]
+				p.PlayNext(url)
 			}()
 		case "A":
-			t.Queue = append(t.Queue, t.Table.SelectedRow()[0])
+			song := t.Table.SelectedRow()[0]
 			go func() {
-				song := t.Items[t.Table.SelectedRow()[0]]
-				p.Play(api.GetSongURL(song.Id))
-
+				url := api.GetSongURL(t.Items[song].Id)
+				p.PlayAppend(url)
 			}()
-			return t, nil
 		case "S":
 			p.Skip()
 		case "P":
@@ -128,7 +129,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
 			return t, nil
 		}
-		if zone.Get("tracks").InBounds(msg) {
+		if zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg) {
 			//TODO: get what item was clicked and select it
 			// tea.MouseAction(tea.MouseButtonWheelDown) or something for scrolling
 			t.Focus()

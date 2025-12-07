@@ -35,7 +35,7 @@ func NewPlayer() *Player {
 	player = &Player{
 		socket:        "/tmp/mpvsocket",
 		subscriptions: make([]chan map[string]any, 0),
-		requests: make(map[int]chan map[string]any),
+		requests:      make(map[int]chan map[string]any),
 	}
 	return player
 }
@@ -75,7 +75,7 @@ func (p *Player) connect(startingSongUrl string) error {
 	p.send("observe_property", 4, "duration")
 	p.send("observe_property", 5, "media-title")
 	p.send("observe_property", 6, "mute")
-	// p.send("enable_event", "file-loaded")
+	p.send("observe_property", 7, "eof-reached")
 	return nil
 }
 
@@ -117,6 +117,7 @@ func (p *Player) listenMessages() {
 		if err != nil {
 			continue
 		}
+
 		var msg map[string]any
 		if json.Unmarshal(resp, &msg) != nil {
 			continue
@@ -141,8 +142,8 @@ func (p *Player) listenMessages() {
 	}
 }
 
-func (p *Player) Play(url string) {
-	log.Println("play called")
+func (p *Player) PlayAppend(url string) {
+	log.Println("Called play for:", url)
 	p.playerMutex.Lock()
 	if p.conn != nil {
 		defer p.send("loadfile", url, "append-play")
@@ -152,6 +153,23 @@ func (p *Player) Play(url string) {
 		log.Println(err.Error())
 	}
 	p.playerMutex.Unlock()
+}
+
+func (p *Player) PlayNext(url string) {
+	log.Println("Called play for:", url)
+	p.playerMutex.Lock()
+	if p.conn != nil {
+		defer p.send("loadfile", url, "insert-next-play")
+	}
+	var err error
+	if err = p.connect(url); err != nil {
+		log.Println(err.Error())
+	}
+	p.playerMutex.Unlock()
+}
+
+func (p *Player) ClearPlaylist() {
+	p.send("playlist-clear")
 }
 
 func (p *Player) VolumeAdd(v int16) {
@@ -199,7 +217,7 @@ func (p *Player) IsPlaylistFinished() bool {
 		log.Printf("Couldn't get playlist length: %v\n", err.Error())
 		return false
 	}
-	countData := int(count["data"].(float64))
+	countData := int(count["data"].(float64))-1
 
 	status, err := p.send("get_property", fmt.Sprintf("playlist/%d/current", countData))
 	if err != nil {
