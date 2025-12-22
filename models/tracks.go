@@ -2,21 +2,19 @@ package models
 
 import (
 	"fmt"
-	"strings"
-
 	"github.com/UnaPepsi/gofin/api"
 	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
+	"strings"
 )
 
 type Tracks struct {
 	Table          *table.Model
 	Color          lipgloss.Color
 	Focused        bool
-	Items          map[string]TrackInfo
 	ItemsOrganized []table.Row //to avoid tracks being shuffled when searching
 	Master         *Model
 }
@@ -45,31 +43,35 @@ func (t *Tracks) Init() tea.Cmd {
 		messages := make(chan map[string]any, 10)
 		p.Subscribe(messages)
 		for msg := range messages {
-			if eventName, ok := msg["name"]; ok {
+			if eventName, ok := msg["event"]; ok {
 				switch eventName {
-				case "eof-reached":
-					if !p.IsPlaylistFinished() || !msg["data"].(bool) {
-						continue
+				case "end-file":
+					if p.IsPlaylistFinished() {
+						t.LoadSongs(0)
 					}
-					np := t.Master.Mediabar.NowPlaying
-					var next string
-					if t.ItemsOrganized[len(t.ItemsOrganized)-1][0] == np {
-						next = t.ItemsOrganized[0][0]
-					} else {
-						for i, row := range t.ItemsOrganized {
-							if row[0] == np {
-								next = t.ItemsOrganized[i+1][0]
-								break
-							}
-						}
-					}
-					url := api.GetSongURL(t.Items[next].Id)
-					p.PlayNext(url)
 				}
 			}
 		}
 	}()
 	return nil
+}
+
+// mpv doesn't load every single song at once,
+// it loads the first 2 and the next loads when the current finishes
+// you can test this yourself, set a local http server, and load songs from it using mpv
+func (t *Tracks) LoadSongs(start uint16) {
+	p := player.NewPlayer()
+	// last song, without this, pressing enter on the last song doesn't load anything after since this is the last item
+	if len(t.ItemsOrganized)-1 <= int(start) {
+		row := t.ItemsOrganized[start]
+		url := api.GetSongURL(row[3])
+		p.PlayAppend(url)
+		t.LoadSongs(0)
+	}
+	for _, row := range t.ItemsOrganized[start:] {
+		url := api.GetSongURL(row[3])
+		p.PlayAppend(url)
+	}
 }
 
 func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -85,6 +87,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			{Title: "Name", Width: (width - durationWidth) / 2},
 			{Title: "Artists", Width: (width - durationWidth) / 2},
 			{Title: "Duration", Width: durationWidth},
+			{Title: "id", Width: 0},
 		}
 		t.Table.SetColumns(columns)
 	case tea.KeyMsg:
@@ -96,16 +99,28 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			t.Unfocus()
 		case "enter":
-			song := t.Table.SelectedRow()[0]
+			p.Stop()
+			id := t.Table.SelectedRow()[3]
+			var index uint16
+			for i, row := range t.ItemsOrganized {
+				if row[3] == id {
+					index = uint16(i)
+					break
+				}
+			}
 			go func() {
-				url := api.GetSongURL(t.Items[song].Id)
-				p.Stop()
+				t.LoadSongs(index)
+			}()
+		case "N":
+			song := t.Table.SelectedRow()
+			go func() {
+				url := api.GetSongURL(song[3])
 				p.PlayNext(url)
 			}()
 		case "A":
-			song := t.Table.SelectedRow()[0]
+			song := t.Table.SelectedRow()
 			go func() {
-				url := api.GetSongURL(t.Items[song].Id)
+				url := api.GetSongURL(song[3])
 				p.PlayAppend(url)
 			}()
 		case "S":
@@ -163,15 +178,9 @@ func (t *Tracks) updateTracks(album string) {
 		return
 	}
 
-	t.Items = make(map[string]TrackInfo, len(tracks))
 	t.ItemsOrganized = make([]table.Row, len(tracks))
 	for i, track := range tracks {
-		t.Items[track.Name] = TrackInfo{
-			Id:        track.Id,
-			Artists:   track.Artists,
-			DurationS: track.FormatSeconds(),
-		}
-		t.ItemsOrganized[i] = table.Row{track.Name, strings.Join(track.Artists, ", "), track.FormatDuration()}
+		t.ItemsOrganized[i] = table.Row{track.Name, strings.Join(track.Artists, ", "), track.FormatDuration(), track.Id}
 	}
 
 	t.Table.SetRows(t.ItemsOrganized)
@@ -206,6 +215,15 @@ func FormatDurationSeconds(totalSeconds int) string {
 		secondsF = "0" + secondsF
 	}
 	return minutesF + ":" + secondsF
+}
+
+func (t *Tracks) GetNameFromId(id string) string {
+	for _, row := range t.ItemsOrganized {
+		if row[3] == id {
+			return row[0]
+		}
+	}
+	return ""
 }
 
 func (t *Tracks) Focus() {

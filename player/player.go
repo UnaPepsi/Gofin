@@ -40,13 +40,15 @@ func NewPlayer() *Player {
 	return player
 }
 
-func (p *Player) connect(startingSongUrl string) error {
+func (p *Player) connect() error {
 	log.Println("called!")
 	if p.conn != nil { //alr connected
-		log.Println("conn is not nil")
+		// log.Println("conn is not nil")
 		return nil
 	}
-	p.cmd = exec.Command("mpv", "--no-video", "--no-terminal", "--keep-open=yes", "--keep-open-pause=no", "--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket, startingSongUrl)
+	p.cmd = exec.Command(
+		"mpv", "--idle", "--no-video", "--no-terminal", "--keep-open=yes", "--keep-open-pause=no",
+		"--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket)
 	log.Println("attemptuing to start mpv")
 	err := p.cmd.Start()
 	if err != nil {
@@ -57,16 +59,17 @@ func (p *Player) connect(startingSongUrl string) error {
 	for i := range 20 {
 		log.Println("attempting to connect")
 		p.conn, err = net.Dial("unix", p.socket)
-		time.Sleep(200 * time.Millisecond)
 		if err != nil {
 			log.Println("err connecting", err.Error())
+		} else {
+			log.Println("connected")
+			break
 		}
-		if i == 20 {
+		if i == 19 {
 			return errors.New("Couldn't connect to mpv: " + err.Error())
 		}
+		time.Sleep(2 * time.Second)
 	}
-	log.Println("connected")
-	log.Println("done")
 	p.reader = bufio.NewReader(p.conn)
 	go p.listenMessages()
 	p.send("observe_property", 1, "pause")
@@ -75,7 +78,6 @@ func (p *Player) connect(startingSongUrl string) error {
 	p.send("observe_property", 4, "duration")
 	p.send("observe_property", 5, "media-title")
 	p.send("observe_property", 6, "mute")
-	p.send("observe_property", 7, "eof-reached")
 	return nil
 }
 
@@ -142,30 +144,22 @@ func (p *Player) listenMessages() {
 	}
 }
 
-func (p *Player) PlayAppend(url string) {
-	log.Println("Called play for:", url)
+func (p *Player) play(url string, method string) {
+	log.Println("Called play forrr:", url, method)
 	p.playerMutex.Lock()
-	if p.conn != nil {
-		defer p.send("loadfile", url, "append-play")
-	}
-	var err error
-	if err = p.connect(url); err != nil {
+	defer p.playerMutex.Unlock()
+	if err := p.connect(); err != nil {
 		log.Println(err.Error())
 	}
-	p.playerMutex.Unlock()
+	p.send("loadfile", url, method)
+}
+
+func (p *Player) PlayAppend(url string) {
+	p.play(url,"append-play")
 }
 
 func (p *Player) PlayNext(url string) {
-	log.Println("Called play for:", url)
-	p.playerMutex.Lock()
-	if p.conn != nil {
-		defer p.send("loadfile", url, "insert-next-play")
-	}
-	var err error
-	if err = p.connect(url); err != nil {
-		log.Println(err.Error())
-	}
-	p.playerMutex.Unlock()
+	p.play(url,"insert-next-play")
 }
 
 func (p *Player) ClearPlaylist() {
@@ -217,7 +211,7 @@ func (p *Player) IsPlaylistFinished() bool {
 		log.Printf("Couldn't get playlist length: %v\n", err.Error())
 		return false
 	}
-	countData := int(count["data"].(float64))-1
+	countData := int(count["data"].(float64)) - 1
 
 	status, err := p.send("get_property", fmt.Sprintf("playlist/%d/current", countData))
 	if err != nil {
@@ -227,4 +221,13 @@ func (p *Player) IsPlaylistFinished() bool {
 
 	val, ok := status["data"]
 	return status["error"] != "property unavailable" && ok && val.(bool)
+}
+
+func (p *Player) GetCurrentPath() string {
+	path, err := p.send("get_property", "path")
+	if err != nil {
+		log.Printf("Couldn't get path: %v\n", err.Error())
+		return ""
+	}
+	return path["data"].(string)
 }

@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,17 +15,18 @@ import (
 )
 
 type Mediabar struct {
-	Progress           progress.Model
-	DurationSeconds    float64
-	Paused             bool
-	CurrentSecond      float64
-	NowPlaying         string
-	NowPlayingFallback string //sometimes mpv can't get a track's title
-	Muted              bool
-	Color              lipgloss.Color
+	Progress        progress.Model
+	DurationSeconds float64
+	Paused          bool
+	CurrentSecond   float64
+	NowPlaying      string
+	Muted           bool
+	Color           lipgloss.Color
+	Master          *Model
 }
 
 type tickMsg time.Time
+var r = regexp.MustCompile(".+Audio/(?P<Id>.+)/.+")
 
 func (m *Mediabar) Init() tea.Cmd {
 	m.Paused = true
@@ -45,7 +47,11 @@ func (m *Mediabar) Init() tea.Cmd {
 					m.DurationSeconds = msg["data"].(float64)
 				case "media-title":
 					if msg["data"] == "stream?static=true" { //sometimes mpv can't get a track's title
-						m.NowPlaying = m.NowPlayingFallback
+						//https://stackoverflow.com/a/66053163
+						path := p.GetCurrentPath()
+						matches := r.FindStringSubmatch(path)
+						idIndex := r.SubexpIndex("Id")
+						m.NowPlaying = m.Master.Tracks.GetNameFromId(matches[idIndex])
 					} else {
 						m.NowPlaying = msg["data"].(string)
 					}
@@ -53,7 +59,7 @@ func (m *Mediabar) Init() tea.Cmd {
 					data := msg["data"]
 					muted, mOk := data.(bool)
 					vol, vOk := data.(float64)
-					m.Muted = (mOk && muted) || (vOk && vol <= 0) 
+					m.Muted = (mOk && muted) || (vOk && vol <= 0)
 				}
 			}
 		}

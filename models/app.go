@@ -148,7 +148,7 @@ func MainModel() *Model {
 	m.Libraries.Master = m
 	m.Search.Master = m
 	m.Tracks.Master = m
-	// m.Mediabar.Master = m
+	m.Mediabar.Master = m
 	m.Libraries.Focus()
 	return m
 }
