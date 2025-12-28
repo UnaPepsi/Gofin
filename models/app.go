@@ -14,7 +14,7 @@ const (
 	Focused   lipgloss.Color = lipgloss.Color("#00AED9")
 	Secondary lipgloss.Color = lipgloss.Color("#5AC9E2")
 	Unfocused lipgloss.Color = lipgloss.Color("240")
-	Red lipgloss.Color = lipgloss.Color("#FF5555")
+	Red       lipgloss.Color = lipgloss.Color("#FF5555")
 )
 
 var (
@@ -106,7 +106,7 @@ func (m *Model) updateFocusedOnly(msg tea.Msg) tea.Cmd {
 
 	updated, mbCmd := m.Mediabar.Update(msg)
 	m.Mediabar = updated
-	return tea.Batch(cmd,mbCmd)
+	return tea.Batch(cmd, mbCmd)
 }
 
 func (m *Model) updateAll(msg tea.Msg) {
@@ -149,18 +149,25 @@ func MainModel() *Model {
 	m.Search.Master = m
 	m.Tracks.Master = m
 	m.Mediabar.Master = m
-	m.Libraries.Focus()
 	return m
 }
 
 func makeTopBorder(title string, totalWidth int, color lipgloss.Color) string {
 	totalWidth-- //offset of 1 fixes it idk
 	if len(title) == 0 {
-		title = "╭─" + title
+		title = "╭─"
 	} else {
 		title = "╭─ " + title + " "
 	}
 	titleWidth := lipgloss.Width(title)
 	right := strings.Repeat("─", max(totalWidth-titleWidth, 0)) + "╮"
 	return lipgloss.NewStyle().Foreground(color).Render(title + right)
+}
+
+func makeTopBorderCentered(title string, totalWidth int, color lipgloss.Color) string {
+	title = " " + title + " "
+	titleWidth := lipgloss.Width(title)
+	left := "╭" + strings.Repeat("─", max(totalWidth-titleWidth, 2)/2-1)
+	right := strings.Repeat("─", max(totalWidth-titleWidth, 0)/2) + "╮"
+	return lipgloss.NewStyle().Foreground(color).Render(left + title + right)
 }

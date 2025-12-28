@@ -50,6 +50,7 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					a.Viewport.ScrollUp(1)
 				}
 			}
+			a.UpdateViewport()
 			return a, nil
 		case "j", "down":
 			if a.Cursor < len(a.Data)-1 {
@@ -58,6 +59,7 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					a.Viewport.ScrollDown(1)
 				}
 			}
+			a.UpdateViewport()
 			return a, nil
 		case "g":
 			a.Cursor = 0
@@ -68,6 +70,7 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			a.Unfocus()
 			a.Master.Tracks.updateTracks(a.Data[a.Cursor].Id)
+			a.Master.Tracks.CurrentAlbum = a.Data[a.Cursor].Id
 			a.Master.Tracks.Focus()
 		}
 	case tea.MouseMsg:
@@ -91,16 +94,8 @@ func (a *Albums) View() string {
 	// height := a.Master.Height - 4 - (libHeight + searchHeight)
 
 	view := a.Viewport.View()
-	for i, alb := range a.Data {
-		if a.Cursor == i {
-			view = strings.Replace(view, alb.Name, FocusText.Render(alb.Name), i+1)
-			// builder.WriteString(alb.Name + "\n")
-		}
-	}
 	box := Div.
 		BorderForeground(a.Color).
-		// Width((a.Master.Width - 2) / 8).
-		// Height(height).
 		Render(view)
 
 	top := makeTopBorder("Albums", lipgloss.Width(box), a.Color)
@@ -111,22 +106,30 @@ func (a *Albums) View() string {
 	return out
 }
 
+func (a *Albums) UpdateViewport() {
+	var builder strings.Builder
+	for i, alb := range a.Data {
+		if i == a.Cursor {
+			builder.WriteString(FocusText.Render(alb.Name))
+		} else {
+			builder.WriteString(alb.Name)
+		}
+		if i != len(a.Data)-1 { //avoid extra newline at the end of the list
+			builder.WriteRune('\n')
+		}
+
+	}
+	a.Viewport.SetContent(builder.String())
+}
+
 func (a *Albums) updateAlbums(library string) {
 	var err error
 	a.Data, err = api.GetAlbums(library, api.SortName, api.Ascending)
 	if err != nil {
 		return
 	}
-	var builder strings.Builder
-	for i, alb := range a.Data {
-		builder.WriteString(alb.Name)
-		if i != len(a.Data)-1 { //avoid extra newline at the end of the list
-			builder.WriteRune('\n')
-		}
-
-	}
 	a.Cursor = 0
-	a.Viewport.SetContent(builder.String())
+	a.UpdateViewport()
 }
 
 func (a *Albums) Focus() {

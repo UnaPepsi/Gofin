@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
+	overlay "github.com/rmhubbert/bubbletea-overlay"
 	"strings"
 )
 
@@ -17,6 +18,8 @@ type Tracks struct {
 	Focused        bool
 	ItemsOrganized []table.Row //to avoid tracks being shuffled when searching
 	Master         *Model
+	Filter         *TracksSort
+	CurrentAlbum   string
 }
 
 type TrackInfo struct {
@@ -32,27 +35,17 @@ func (t *Tracks) Init() tea.Cmd {
 	s.Header = lipgloss.NewStyle().
 		Foreground(Secondary).
 		Bold(true).
-		Align(lipgloss.Right)
+		Align(lipgloss.Right).
+		PaddingRight(1)
 	s.Selected = lipgloss.NewStyle().
 		Foreground(Focused).
 		Bold(false)
+	s.Cell = lipgloss.NewStyle().
+		PaddingRight(1)
 	t.Table.SetStyles(s)
 	t.Color = Unfocused
-	p := player.NewPlayer()
-	go func() {
-		messages := make(chan map[string]any, 10)
-		p.Subscribe(messages)
-		for msg := range messages {
-			if eventName, ok := msg["event"]; ok {
-				switch eventName {
-				case "end-file":
-					if p.IsPlaylistFinished() {
-						t.LoadSongs(0)
-					}
-				}
-			}
-		}
-	}()
+	t.Filter = &TracksSort{Tracks: t}
+	t.Filter.Init()
 	return nil
 }
 
@@ -61,8 +54,10 @@ func (t *Tracks) Init() tea.Cmd {
 // you can test this yourself, set a local http server, and load songs from it using mpv
 func (t *Tracks) LoadSongs(start uint16) {
 	p := player.NewPlayer()
+
 	// last song, without this, pressing enter on the last song doesn't load anything after since this is the last item
-	if len(t.ItemsOrganized)-1 <= int(start) {
+	// skip if theres only 1 song, otherwise this would result in an infinite recursion
+	if len(t.ItemsOrganized)-1 <= int(start) && len(t.ItemsOrganized) != 1 {
 		row := t.ItemsOrganized[start]
 		url := api.GetSongURL(row[3])
 		p.PlayAppend(url)
@@ -84,14 +79,23 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		durationWidth := lipgloss.Width("Duration")
 		columns := []table.Column{
-			{Title: "Name", Width: (width - durationWidth) / 2},
-			{Title: "Artists", Width: (width - durationWidth) / 2},
+			{Title: "Name", Width: (width-durationWidth)/2 - 1},
+			{Title: "Artists", Width: (width-durationWidth)/2 - 2},
 			{Title: "Duration", Width: durationWidth},
 			{Title: "id", Width: 0},
 		}
 		t.Table.SetColumns(columns)
+
+		filter, _ := t.Filter.Update(msg)
+		t.Filter = filter.(*TracksSort)
+		return t, nil
 	case tea.KeyMsg:
 		if !t.Focused {
+			return t, nil
+		}
+		if t.Filter.IsActive {
+			filter, _ := t.Filter.Update(msg)
+			t.Filter = filter.(*TracksSort)
 			return t, nil
 		}
 		p := player.NewPlayer()
@@ -139,6 +143,9 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.SeekRelative(-5)
 		case "shift+right":
 			p.SeekRelative(5)
+		case "f":
+			t.Filter.IsActive = true
+			return t, nil //f moves table down
 		}
 	case tea.MouseMsg:
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
@@ -169,11 +176,17 @@ func (t *Tracks) View() string {
 	lines[0] = top
 
 	out := strings.Join(lines, "\n")
+	if t.Filter.IsActive {
+		return overlay.Composite(t.Filter.View(), out, overlay.Center, overlay.Center, 0, 0)
+	}
 	return out
 }
 
 func (t *Tracks) updateTracks(album string) {
-	tracks, err := api.GetSongs(album, api.DateCreated, api.Descending)
+	if album == "" {
+		return
+	}
+	tracks, err := api.GetSongs(album, t.Filter.SortBy, t.Filter.SortOrder)
 	if err != nil {
 		return
 	}
@@ -185,6 +198,10 @@ func (t *Tracks) updateTracks(album string) {
 
 	t.Table.SetRows(t.ItemsOrganized)
 	t.Table.GotoTop()
+}
+
+func (t *Tracks) reloadTracks() {
+	t.updateTracks(t.CurrentAlbum)
 }
 
 func (t *Tracks) filterTracks(name string) {

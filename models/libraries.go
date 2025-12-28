@@ -20,22 +20,14 @@ type Libraries struct {
 }
 
 func (l *Libraries) Init() tea.Cmd {
-	l.Color = Unfocused
+	l.Focus()
 	var err error
 	l.Data, err = api.GetLibraries()
 	if err != nil {
 		return nil
 	}
 
-	var builder strings.Builder
-	for i, lib := range l.Data {
-		builder.WriteString(lib.Name)
-		if i != len(l.Data)-1 { //avoid extra newline at the end of the list
-			builder.WriteRune('\n')
-		}
-	}
-
-	l.Viewport.SetContent(builder.String())
+	l.UpdateViewport()
 	return nil
 }
 
@@ -57,16 +49,18 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if l.Cursor < l.Viewport.YOffset {
 					l.Viewport.ScrollUp(1)
 				}
-				return l, nil
 			}
+			l.UpdateViewport()
+			return l, nil
 		case "j", "down":
 			if l.Cursor < len(l.Data)-1 {
 				l.Cursor++
 				if l.Cursor >= l.Viewport.YOffset+l.Viewport.Height{
 					l.Viewport.ScrollDown(1)
 				}
-				return l, nil
 			}
+			l.UpdateViewport()
+			return l, nil
 		case "g":
 			l.Cursor = 0
 			l.Viewport.GotoTop()
@@ -98,17 +92,8 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (l *Libraries) View() string {
 	view := l.Viewport.View()
-	for i, lib := range l.Data {
-		if l.Cursor == i {
-			view = strings.Replace(view, lib.Name, FocusText.Render(lib.Name), i+1)
-			// view = strings.Replace(view, fmt.Sprintf("%s%d",lib.Name,i),FocusText.Render(fmt.Sprintf("%s%d",lib.Name,i)),1)
-			// builder.WriteString(lib.Name + "\n")
-		}
-	}
 	box := Div.
 		BorderForeground(l.Color).
-		// Width((l.Master.Width - 2) / 8).
-		// Height((l.Master.Height - 2) / 4).
 		Render(view)
 
 	top := makeTopBorder("Libraries", lipgloss.Width(box), l.Color)
@@ -117,6 +102,22 @@ func (l *Libraries) View() string {
 
 	out := strings.Join(lines, "\n")
 	return out
+}
+
+func (l *Libraries) UpdateViewport() {
+	var builder strings.Builder
+	for i, alb := range l.Data {
+		if i == l.Cursor {
+			builder.WriteString(FocusText.Render(alb.Name))
+		} else {
+			builder.WriteString(alb.Name)
+		}
+		if i != len(l.Data)-1 { //avoid extra newline at the end of the list
+			builder.WriteRune('\n')
+		}
+
+	}
+	l.Viewport.SetContent(builder.String())
 }
 
 func (l *Libraries) Focus() {

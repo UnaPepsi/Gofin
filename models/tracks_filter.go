@@ -1,0 +1,137 @@
+package models
+
+import (
+	"strings"
+
+	"github.com/UnaPepsi/gofin/api"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+type TracksSort struct {
+	IsActive    bool
+	SortBy      api.SortBy
+	SortOrder   api.SortOrder
+	Viewport    viewport.Model
+	Cursor      int
+	Tracks      *Tracks
+	SortOptions []string
+	style       lipgloss.Style
+}
+
+func (ts *TracksSort) Init() tea.Cmd {
+	//TODO: set preferences in .env
+	ts.SortBy = api.SortName
+	ts.SortOrder = api.Descending
+	ts.SortOptions = api.SortByStrings()
+	ts.UpdateViewport()
+
+	ts.style = lipgloss.NewStyle().
+		BorderStyle(lipgloss.RoundedBorder()).
+		Padding(0,1).
+		Align(lipgloss.Center, lipgloss.Center).
+		BorderForeground(Secondary)
+	return nil
+}
+
+func (ts *TracksSort) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		ts.UpdateViewport()
+	case tea.KeyMsg:
+		switch msg.String() {
+		case "k", "up":
+			if ts.Cursor > 0 {
+				ts.Cursor--
+				if ts.Cursor < ts.Viewport.YOffset {
+					ts.Viewport.ScrollUp(1)
+				}
+			}
+			ts.UpdateViewport()
+			return ts, nil
+		case "j", "down":
+			if ts.Cursor < len(ts.SortOptions)-1 {
+				ts.Cursor++
+				if ts.Cursor >= ts.Viewport.YOffset+ts.Viewport.Height {
+					ts.Viewport.ScrollDown(1)
+				}
+			}
+			ts.UpdateViewport()
+			return ts, nil
+		case "g":
+			ts.Cursor = 0
+			ts.Viewport.GotoTop()
+			ts.UpdateViewport()
+		case "G":
+			ts.Cursor = len(ts.SortOptions) - 1
+			ts.Viewport.GotoBottom()
+			ts.UpdateViewport()
+		case "enter":
+			ts.SortBy, _ = api.SortByString(ts.SortOptions[ts.Cursor])
+			ts.Tracks.reloadTracks()
+			ts.IsActive = false
+		case "A", "left":
+			ts.SortOrder = api.Ascending
+		case "D", "right":
+			ts.SortOrder = api.Descending
+		case "f", "escape":
+			ts.IsActive = false
+		}
+	}
+	return ts, nil
+}
+
+func (ts *TracksSort) UpdateViewport() {
+	var widest int
+	var builder strings.Builder
+	for i, op := range ts.SortOptions {
+		if w := lipgloss.Width(op); w > widest {
+			widest = w
+		}
+		if i == ts.Cursor {
+			builder.WriteString(FocusText.Render(op))
+		} else {
+			builder.WriteString(op)
+		}
+		if i != len(ts.SortOptions)-1 { //avoid extra newline at the end of the list
+			builder.WriteRune('\n')
+		}
+
+	}
+	ts.Viewport.Height = min(len(ts.SortOptions), ts.Tracks.Table.Height() - 2)
+	ts.Viewport.Width = widest
+	ts.Viewport.SetContent(builder.String())
+}
+
+func (ts *TracksSort) View() string {
+	box := ts.style.Render(ts.Viewport.View())
+	top := makeTopBorderCentered("Sort Tracks", lipgloss.Width(box), Secondary)
+	lines := strings.Split(box, "\n")
+	lines[0] = top
+
+	sortOut := strings.Join(lines, "\n")
+
+	asc := "(A)scending "
+	desc := "(D)escending"
+	if ts.SortOrder == api.Ascending {
+		asc = FocusText.Render(asc)
+	} else {
+		desc = FocusText.Render(desc)
+	}
+	ascDescOut := ts.style.Render(
+		lipgloss.JoinHorizontal(lipgloss.Center,asc,desc),
+	)
+
+	render := lipgloss.Place(
+		ts.Viewport.Width,
+		ts.Viewport.Height,
+		lipgloss.Center,
+		lipgloss.Center,
+		lipgloss.JoinVertical(
+			lipgloss.Center,
+			sortOut,ascDescOut,
+		),
+	)
+	return render
+}

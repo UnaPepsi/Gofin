@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Player struct {
@@ -33,7 +35,7 @@ func NewPlayer() *Player {
 		return player
 	}
 	player = &Player{
-		socket:        "/tmp/mpvsocket",
+		socket:        "/tmp/mpvsocket"+uuid.New().String(),
 		subscriptions: make([]chan map[string]any, 0),
 		requests:      make(map[int]chan map[string]any),
 	}
@@ -48,7 +50,7 @@ func (p *Player) connect() error {
 	}
 	p.cmd = exec.Command(
 		"mpv", "--idle", "--no-video", "--no-terminal", "--keep-open=yes", "--keep-open-pause=no",
-		"--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket)
+		"--loop-playlist=inf","--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket)
 	log.Println("attemptuing to start mpv")
 	err := p.cmd.Start()
 	if err != nil {

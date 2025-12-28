@@ -19,39 +19,26 @@ var version string = "0.0.1"
 
 var user User
 
-type SortBy string
+//go:generate go run github.com/dmarkham/enumer -type=SortBy
+type SortBy int
 
 const (
-	IndexNumber          SortBy = "IndexNumber"
-	ParentIndexNumber    SortBy = "ParentIndexNumber"
-	SeriesDatePlayed     SortBy = "SeriesDatePlayed"
-	DateLastContentAdded SortBy = "DateLastContentAdded"
-	IsFavoriteOrLiked    SortBy = "IsFavoriteOrLiked"
-	Studio               SortBy = "Studio"
-	AirTime              SortBy = "AirTime"
-	VideoBitRate         SortBy = "VideoBitRate"
-	SeriesSortName       SortBy = "SeriesSortName"
-	IsPlayed             SortBy = "IsPlayed"
-	IsUnplayed           SortBy = "IsUnplayed"
-	IsFolder             SortBy = "IsFolder"
-	CriticRating         SortBy = "CriticRating"
-	PlayCount            SortBy = "PlayCount"
-	ProductionYear       SortBy = "ProductionYear"
-	CommunityRating      SortBy = "CommunityRating"
-	Runtime              SortBy = "Runtime"
-	Random               SortBy = "Random"
-	Name                 SortBy = "Name"
-	SortName             SortBy = "SortName"
-	StartDate            SortBy = "StartDate"
-	PremiereDate         SortBy = "PremiereDate"
-	DatePlayed           SortBy = "DatePlayed"
-	OfficialRating       SortBy = "OfficialRating"
-	DateCreated          SortBy = "DateCreated"
-	Artist               SortBy = "Artist"
-	AlbumArtist          SortBy = "AlbumArtist"
-	Album                SortBy = "Album"
-	AiredEpisodeOrder    SortBy = "AiredEpisodeOrder"
-	Default              SortBy = "Default"
+	IndexNumber          SortBy = iota
+	DateLastContentAdded 
+	IsFavoriteOrLiked 
+	AirTime 
+	CriticRating 
+	PlayCount 
+	ProductionYear 
+	CommunityRating 
+	Random 
+	SortName 
+	DatePlayed 
+	OfficialRating 
+	DateCreated 
+	Artist 
+	Album 
+	Default 
 )
 
 type SortOrder string
@@ -61,8 +48,21 @@ const (
 	Descending SortOrder = "Descending"
 )
 
+var envPath string
+
 func Init() {
-	godotenv.Load()
+	config, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatalf("Couldn't get config dir: %v", err.Error())
+	}
+	envPath = config+"/gofin/.env"
+	err = godotenv.Load(envPath)
+	if os.IsNotExist(err) {
+		if _, err := os.Create(envPath); err != nil {
+			log.Fatalf("Couldn't create .env file: %v", err.Error())
+		}
+		godotenv.Load(envPath)
+	}
 	baseURL = os.Getenv("BASE_URL")
 	user = User{
 		Id:    os.Getenv("USER_ID"),
@@ -128,7 +128,7 @@ func LoginCredentials(u string, p string) (err error) {
 		Id:    authResponse.User.Id,
 		Token: authResponse.AccessToken,
 	}
-	keys, err := godotenv.Read(".env")
+	keys, err := godotenv.Read(envPath)
 	if err != nil {
 		log.Printf("Couldn't access .env, skipping saving... %v", err.Error())
 		err = nil
@@ -136,7 +136,7 @@ func LoginCredentials(u string, p string) (err error) {
 	}
 	keys["API_KEY"] = user.Token
 	keys["USER_ID"] = user.Id
-	if err = godotenv.Write(keys, ".env"); err != nil {
+	if err = godotenv.Write(keys,envPath); err != nil {
 		log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
 		err = nil
 		return
@@ -145,13 +145,13 @@ func LoginCredentials(u string, p string) (err error) {
 }
 
 func SetServerURL(u string) (err error) {
-	keys, err := godotenv.Unmarshal(".env")
+	keys, err := godotenv.Read(envPath)
 	if err != nil {
 		log.Printf("Couldn't access .env: %v", err.Error())
 		return
 	}
 	keys["BASE_URL"] = u
-	if err = godotenv.Write(keys, ".env"); err != nil {
+	if err = godotenv.Write(keys,envPath); err != nil {
 		log.Printf("Couldn't write to .env: %v", err.Error())
 		return
 	}
@@ -197,7 +197,7 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	params.Add("Recursive", "true")
 	params.Add("SortOrder", string(sortOrder))
 	// params.Add("SortBy", "SortName")
-	params.Add("SortBy", string(sortBy))
+	params.Add("SortBy", sortBy.String())
 	params.Add("IncludeItemTypes", "MusicAlbum")
 	params.Add("ParentId", library)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
@@ -230,7 +230,7 @@ func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, e
 	params.Add("StartIndex", "0")
 	params.Add("SortOrder", string(sortOrder))
 	// params.Add("SortBy", "DateCreated")
-	params.Add("SortBy", string(sortBy))
+	params.Add("SortBy", sortBy.String())
 	params.Add("MediaTypes", "Audio")
 	params.Add("ParentId", album)
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()

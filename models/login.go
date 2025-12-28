@@ -61,12 +61,16 @@ func (l *login) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case LoggedIn:
 		lib := MainModel()
-		return lib, func() tea.Msg {
-			return tea.WindowSizeMsg{
-				Width:  l.width,
-				Height: l.height,
-			}
-		}
+		cmd := lib.Init()
+		return lib, tea.Batch(
+			cmd,
+			func() tea.Msg {
+				return tea.WindowSizeMsg{
+					Width:  l.width,
+					Height: l.height,
+				}
+			},
+		)
 	case LoginFailed:
 		l.loading = ""
 		l.errMessage = msg.Reason
