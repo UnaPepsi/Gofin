@@ -29,12 +29,12 @@ func main() {
 	zone.NewGlobal()
 	api.Init()
 	if !api.LoginAPIKey() {
-		p := tea.NewProgram(models.LoginModel(), tea.WithAltScreen(), tea.WithMouseCellMotion())
+		p := tea.NewProgram(models.LoginModel(), tea.WithAltScreen(), tea.WithMouseAllMotion())
 		if _, err := p.Run(); err != nil {
 			log.Fatalf("An error ocurred: %v", err.Error())
 		}
 	}
-	p := tea.NewProgram(models.MainModel(), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(models.MainModel(), tea.WithAltScreen(), tea.WithMouseAllMotion())
 	if _, err := p.Run(); err != nil {
 		log.Fatalf("An error ocurred: %v", err.Error())
 	}

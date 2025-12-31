@@ -51,41 +51,42 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "/":
 			if !m.Search.TextInput.Focused() {
-				m.Search.TextInput.Focus()
-				m.Search.Color = Focused
-				m.Albums.Unfocus()
-				m.Libraries.Unfocus()
-				m.Tracks.Unfocus()
+				m.Search.SetFocus(true)
+				m.Albums.SetFocus(false)
+				m.Libraries.SetFocus(false)
+				m.Tracks.SetFocus(false)
 				return m, textinput.Blink
 			}
 		case "l":
 			if !m.Search.TextInput.Focused() {
-				m.Libraries.Focus()
-				m.Albums.Unfocus()
-				m.Tracks.Unfocus()
+				m.Libraries.SetFocus(true)
+				m.Albums.SetFocus(false)
+				m.Tracks.SetFocus(false)
 			}
 		case "a":
 			if !m.Search.TextInput.Focused() {
-				m.Albums.Focus()
-				m.Libraries.Unfocus()
-				m.Tracks.Unfocus()
+				m.Albums.SetFocus(true)
+				m.Libraries.SetFocus(false)
+				m.Tracks.SetFocus(false)
 			}
 		case "t":
 			if !m.Search.TextInput.Focused() {
-				m.Tracks.Focus()
-				m.Albums.Unfocus()
-				m.Libraries.Unfocus()
+				m.Tracks.SetFocus(true)
+				m.Albums.SetFocus(false)
+				m.Libraries.SetFocus(false)
 			}
 		}
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
 		m.Height = msg.Height
-		m.updateAll(msg)
+		return m, m.updateAll(msg)
 	case tea.MouseMsg:
-		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
-			return m, nil
+		if msg.Action == tea.MouseActionRelease && msg.Button == tea.MouseButtonLeft {
+			m.Libraries.SetFocus(zone.Get("libraries").InBounds(msg))
+			m.Albums.SetFocus(zone.Get("albums").InBounds(msg))
+			m.Search.SetFocus(zone.Get("search").InBounds(msg))
+			m.Tracks.SetFocus(zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg))
 		}
-		m.updateAll(msg)
 	}
 	// return m, tea.Batch(cmds[:]...)
 	return m, m.updateFocusedOnly(msg)
@@ -109,12 +110,20 @@ func (m *Model) updateFocusedOnly(msg tea.Msg) tea.Cmd {
 	return tea.Batch(cmd, mbCmd)
 }
 
-func (m *Model) updateAll(msg tea.Msg) {
-	m.Libraries.Update(msg)
-	m.Albums.Update(msg)
-	m.Tracks.Update(msg)
-	m.Search.Update(msg)
-	m.Mediabar.Update(msg)
+func (m *Model) updateAll(msg tea.Msg) tea.Cmd {
+	cmds := make([]tea.Cmd, 5)
+	var cmd tea.Cmd
+	_, cmd = m.Libraries.Update(msg)
+	cmds[0] = cmd
+	_, cmd = m.Albums.Update(msg)
+	cmds[1] = cmd
+	_, cmd = m.Tracks.Update(msg)
+	cmds[2] = cmd
+	_, cmd = m.Search.Update(msg)
+	cmds[3] = cmd
+	_, cmd = m.Mediabar.Update(msg)
+	cmds[4] = cmd
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) View() string {

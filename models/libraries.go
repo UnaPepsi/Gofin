@@ -20,7 +20,7 @@ type Libraries struct {
 }
 
 func (l *Libraries) Init() tea.Cmd {
-	l.Focus()
+	l.SetFocus(true)
 	var err error
 	l.Data, err = api.GetLibraries()
 	if err != nil {
@@ -37,52 +37,49 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		l.Viewport.Width = (l.Master.Width - 2) / 8
 		l.Viewport.Height = (l.Master.Height - 2) / 4
 	case tea.KeyMsg:
-		if !l.Focused {
-			return l, nil
-		}
 		switch msg.String() {
 		case "esc":
-			l.Unfocus()
+			l.SetFocus(false)
 		case "k", "up":
-			if l.Cursor > 0 {
-				l.Cursor--
-				if l.Cursor < l.Viewport.YOffset {
-					l.Viewport.ScrollUp(1)
-				}
-			}
-			l.UpdateViewport()
+			l.MoveUp(1)
 			return l, nil
 		case "j", "down":
-			if l.Cursor < len(l.Data)-1 {
-				l.Cursor++
-				if l.Cursor >= l.Viewport.YOffset+l.Viewport.Height{
-					l.Viewport.ScrollDown(1)
-				}
-			}
-			l.UpdateViewport()
+			l.MoveDown(1)
 			return l, nil
-		case "g":
+		case "g", "home":
 			l.Cursor = 0
 			l.Viewport.GotoTop()
-		case "G":
+			l.UpdateViewport()
+		case "G", "end":
 			l.Cursor = len(l.Data) - 1
 			l.Viewport.GotoBottom()
+			l.UpdateViewport()
 		case "enter":
 			l.Master.Albums.updateAlbums(l.Data[l.Cursor].Id)
-			l.Unfocus()
-			l.Master.Albums.Focus()
+			l.SetFocus(false)
+			l.Master.Albums.SetFocus(true)
 			l.Master.Albums.Viewport.GotoTop()
 		}
 	case tea.MouseMsg:
-		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
-			return l, nil
-		}
-		if zone.Get("libraries").InBounds(msg) {
-			//TODO: get what item was clicked and select it
-			// tea.MouseAction(tea.MouseButtonWheelDown) or something for scrolling
-			l.Focus()
-		} else {
-			l.Unfocus()
+		switch msg.Button {
+		case tea.MouseButtonLeft:
+			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+			zLib := zone.Get("libraries")
+			_, mouseY := zLib.Pos(msg)
+			if mouseY > len(l.Data) {
+				break
+			}
+			l.Cursor = mouseY - 1
+			l.UpdateViewport()
+			l.SetFocus(false)
+			l.Master.Albums.updateAlbums(l.Data[l.Cursor].Id)
+			l.Master.Tracks.SetFocus(true)
+		case tea.MouseButtonWheelDown:
+			l.MoveDown(1)
+		case tea.MouseButtonWheelUp:
+			l.MoveUp(1)
 		}
 	}
 	vp, cmd := l.Viewport.Update(msg)
@@ -104,6 +101,26 @@ func (l *Libraries) View() string {
 	return out
 }
 
+func (l *Libraries) MoveDown(amount int) {
+	if l.Cursor < len(l.Data)-1 {
+		l.Cursor += amount
+		if l.Cursor >= l.Viewport.YOffset+l.Viewport.Height {
+			l.Viewport.ScrollDown(1)
+		}
+	}
+	l.UpdateViewport()
+}
+
+func (l *Libraries) MoveUp(amount int) {
+	if l.Cursor > 0 {
+		l.Cursor -= amount
+		if l.Cursor < l.Viewport.YOffset {
+			l.Viewport.ScrollUp(1)
+		}
+	}
+	l.UpdateViewport()
+}
+
 func (l *Libraries) UpdateViewport() {
 	var builder strings.Builder
 	for i, alb := range l.Data {
@@ -120,11 +137,11 @@ func (l *Libraries) UpdateViewport() {
 	l.Viewport.SetContent(builder.String())
 }
 
-func (l *Libraries) Focus() {
-	l.Focused = true
-	l.Color = Focused
-}
-func (l *Libraries) Unfocus() {
-	l.Focused = false
-	l.Color = Unfocused
+func (l *Libraries) SetFocus(b bool) {
+	l.Focused = b
+	if b {
+		l.Color = Focused
+	} else {
+		l.Color = Unfocused
+	}
 }

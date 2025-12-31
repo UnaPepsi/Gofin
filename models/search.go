@@ -6,7 +6,6 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	zone "github.com/lrstanley/bubblezone"
 )
 
 type Search struct {
@@ -17,7 +16,7 @@ type Search struct {
 
 func (s *Search) Init() tea.Cmd {
 	ti := textinput.New()
-	ti.Placeholder = "Search songs"
+	ti.Placeholder = "Search songs (/)"
 	ti.Prompt = " "
 	ti.Width = 1000
 	s.TextInput = ti
@@ -30,25 +29,21 @@ func (s *Search) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			s.Unfocus()
+			s.SetFocus(false)
 			return s, nil
 		case "enter":
-			s.Unfocus()
-			s.Master.Tracks.Focus()
+			s.SetFocus(false)
+			s.Master.Tracks.SetFocus(true)
 			return s, nil
 		}
 	case tea.MouseMsg:
+		if !s.TextInput.Focused() {
+			return s, nil
+		}
 		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
 			return s, nil
 		}
-		if zone.Get("search").InBounds(msg) {
-			s.Color = Focused
-			s.TextInput.Focus()
-			return s, textinput.Blink
-		} else {
-			s.Color = Unfocused
-			s.TextInput.Blur()
-		}
+		return s, textinput.Blink
 	}
 	ti, cmd := s.TextInput.Update(msg)
 	if ti.Value() != s.TextInput.Value() {
@@ -73,12 +68,12 @@ func (s *Search) View() string {
 	return out
 }
 
-func (s *Search) Focus() {
-	s.TextInput.Focus()
-	s.Color = Focused
-}
-
-func (s *Search) Unfocus() {
-	s.TextInput.Blur()
-	s.Color = Unfocused
+func (s *Search) SetFocus(b bool) {
+	if b {
+		s.TextInput.Focus()
+		s.Color = Focused
+	} else {
+		s.Color = Unfocused
+		s.TextInput.Blur()
+	}
 }

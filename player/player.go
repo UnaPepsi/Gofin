@@ -9,7 +9,9 @@ import (
 	"log"
 	"net"
 	"os/exec"
+	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +37,7 @@ func NewPlayer() *Player {
 		return player
 	}
 	player = &Player{
-		socket:        "/tmp/mpvsocket"+uuid.New().String(),
+		socket:        "/tmp/mpvsocket" + uuid.New().String(),
 		subscriptions: make([]chan map[string]any, 0),
 		requests:      make(map[int]chan map[string]any),
 	}
@@ -50,14 +52,30 @@ func (p *Player) connect() error {
 	}
 	p.cmd = exec.Command(
 		"mpv", "--idle", "--no-video", "--no-terminal", "--keep-open=yes", "--keep-open-pause=no",
-		"--loop-playlist=inf","--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket)
-	log.Println("attemptuing to start mpv")
-	err := p.cmd.Start()
-	if err != nil {
-		log.Printf("Couldn't start mpv: %v\n", err.Error())
-		return err
+		"--loop-playlist=inf", "--script=/etc/mpv/scripts/mpris.so", "--input-ipc-server="+p.socket)
+	//kill child if parent dies
+	p.cmd.SysProcAttr = &syscall.SysProcAttr{
+		//no need to change pgid since the parent would be dead anyways
+		Pdeathsig: syscall.SIGKILL,
 	}
 
+	//https://github.com/golang/go/issues/27505
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		log.Println("attemptuing to start mpv")
+		err := p.cmd.Start()
+		if err != nil {
+			log.Printf("Couldn't start mpv: %v\n", err.Error())
+		}
+
+		if err = p.cmd.Wait(); err != nil {
+			log.Printf("mpv had an error executing: %v\n", err.Error())
+		}
+	}()
+
+	var err error
 	for i := range 20 {
 		log.Println("attempting to connect")
 		p.conn, err = net.Dial("unix", p.socket)
@@ -157,11 +175,11 @@ func (p *Player) play(url string, method string) {
 }
 
 func (p *Player) PlayAppend(url string) {
-	p.play(url,"append-play")
+	p.play(url, "append-play")
 }
 
 func (p *Player) PlayNext(url string) {
-	p.play(url,"insert-next-play")
+	p.play(url, "insert-next-play")
 }
 
 func (p *Player) ClearPlaylist() {

@@ -37,52 +37,50 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// view := a.View()
 		// a.Viewport.Height = lipgloss.Height(view)
 	case tea.KeyMsg:
-		if !a.Focused {
-			return a, nil
-		}
 		switch msg.String() {
 		case "esc":
-			a.Unfocus()
+			a.SetFocus(false)
 		case "k", "up":
-			if a.Cursor > 0 {
-				a.Cursor--
-				if a.Cursor < a.Viewport.YOffset {
-					a.Viewport.ScrollUp(1)
-				}
-			}
-			a.UpdateViewport()
+			a.MoveUp(1)
 			return a, nil
 		case "j", "down":
-			if a.Cursor < len(a.Data)-1 {
-				a.Cursor++
-				if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
-					a.Viewport.ScrollDown(1)
-				}
-			}
-			a.UpdateViewport()
+			a.MoveDown(1)
 			return a, nil
-		case "g":
+		case "g", "home":
 			a.Cursor = 0
 			a.Viewport.GotoTop()
-		case "G":
+			a.UpdateViewport()
+		case "G", "end":
 			a.Cursor = len(a.Data) - 1
 			a.Viewport.GotoBottom()
+			a.UpdateViewport()
 		case "enter":
-			a.Unfocus()
+			a.SetFocus(false)
 			a.Master.Tracks.updateTracks(a.Data[a.Cursor].Id)
 			a.Master.Tracks.CurrentAlbum = a.Data[a.Cursor].Id
-			a.Master.Tracks.Focus()
+			a.Master.Tracks.SetFocus(true)
 		}
 	case tea.MouseMsg:
-		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
-			return a, nil
-		}
-		if zone.Get("albums").InBounds(msg) {
-			//TODO: get what item was clicked and select it
-			// tea.MouseAction(tea.MouseButtonWheelDown) or something for scrolling
-			a.Focus()
-		} else {
-			a.Unfocus()
+		switch msg.Button {
+		case tea.MouseButtonLeft:
+			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+			zAlb := zone.Get("albums")
+			_, mouseY := zAlb.Pos(msg)
+			if mouseY > len(a.Data) {
+				break
+			}
+			a.Cursor = mouseY - 1
+			a.UpdateViewport()
+			a.SetFocus(false)
+			a.Master.Tracks.updateTracks(a.Data[a.Cursor].Id)
+			a.Master.Tracks.CurrentAlbum = a.Data[a.Cursor].Id
+			a.Master.Tracks.SetFocus(true)
+		case tea.MouseButtonWheelDown:
+			a.MoveDown(1)
+		case tea.MouseButtonWheelUp:
+			a.MoveUp(1)
 		}
 	}
 	return a, nil
@@ -104,6 +102,26 @@ func (a *Albums) View() string {
 
 	out := strings.Join(lines, "\n")
 	return out
+}
+
+func (a *Albums) MoveDown(amount int) {
+	if a.Cursor < len(a.Data)-1 {
+		a.Cursor += amount
+		if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
+			a.Viewport.ScrollDown(1)
+		}
+	}
+	a.UpdateViewport()
+}
+
+func (a *Albums) MoveUp(amount int) {
+	if a.Cursor > 0 {
+		a.Cursor -= amount
+		if a.Cursor < a.Viewport.YOffset {
+			a.Viewport.ScrollUp(1)
+		}
+	}
+	a.UpdateViewport()
 }
 
 func (a *Albums) UpdateViewport() {
@@ -132,11 +150,11 @@ func (a *Albums) updateAlbums(library string) {
 	a.UpdateViewport()
 }
 
-func (a *Albums) Focus() {
-	a.Focused = true
-	a.Color = Focused
-}
-func (a *Albums) Unfocus() {
-	a.Focused = false
-	a.Color = Unfocused
+func (a *Albums) SetFocus(b bool) {
+	a.Focused = b
+	if b {
+		a.Color = Focused
+	} else {
+		a.Color = Unfocused
+	}
 }

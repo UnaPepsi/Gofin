@@ -90,9 +90,6 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		t.Filter = filter.(*TracksSort)
 		return t, nil
 	case tea.KeyMsg:
-		if !t.Focused {
-			return t, nil
-		}
 		if t.Filter.IsActive {
 			filter, _ := t.Filter.Update(msg)
 			t.Filter = filter.(*TracksSort)
@@ -101,7 +98,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p := player.NewPlayer()
 		switch msg.String() {
 		case "esc":
-			t.Unfocus()
+			t.SetFocus(false)
 		case "enter":
 			p.Stop()
 			id := t.Table.SelectedRow()[3]
@@ -148,15 +145,20 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return t, nil //f moves table down
 		}
 	case tea.MouseMsg:
-		if msg.Action != tea.MouseActionRelease || msg.Button != tea.MouseButtonLeft {
-			return t, nil
-		}
-		if zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg) {
-			//TODO: get what item was clicked and select it
-			// tea.MouseAction(tea.MouseButtonWheelDown) or something for scrolling
-			t.Focus()
-		} else {
-			t.Unfocus()
+		switch msg.Button {
+		case tea.MouseButtonLeft:
+			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+				//TODO: get what item was clicked and select it
+		case tea.MouseButtonWheelDown:
+			if zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg) {
+				t.Table.MoveDown(1)
+			}
+		case tea.MouseButtonWheelUp:
+			if zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg) {
+				t.Table.MoveUp(1)
+			}
 		}
 	}
 	table, cmd := t.Table.Update(msg)
@@ -243,13 +245,13 @@ func (t *Tracks) GetNameFromId(id string) string {
 	return ""
 }
 
-func (t *Tracks) Focus() {
-	t.Focused = true
-	t.Color = Focused
-	t.Table.Focus()
-}
-func (t *Tracks) Unfocus() {
-	t.Focused = false
-	t.Color = Unfocused
-	t.Table.Blur()
+func (t *Tracks) SetFocus(b bool) {
+	t.Focused = b
+	if b {
+		t.Color = Focused
+		t.Table.Focus()
+	} else {
+		t.Color = Unfocused
+		t.Table.Blur()
+	}
 }
