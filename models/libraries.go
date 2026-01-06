@@ -42,10 +42,12 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			l.SetFocus(false)
 		case "k", "up":
 			l.MoveUp(1)
-			return l, nil
 		case "j", "down":
 			l.MoveDown(1)
-			return l, nil
+		case "ctrl+d":
+			l.MoveDown(l.Viewport.Height / 2)
+		case "ctrl+u":
+			l.MoveUp(l.Viewport.Height / 2)
 		case "g", "home":
 			l.Cursor = 0
 			l.Viewport.GotoTop()
@@ -68,14 +70,15 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			zLib := zone.Get("libraries")
 			_, mouseY := zLib.Pos(msg)
-			if mouseY > len(l.Data) {
+			mouseY--
+			if mouseY > len(l.Data)-1 || mouseY < 0 {
 				break
 			}
-			l.Cursor = mouseY - 1
+			l.Cursor = mouseY + l.Viewport.YOffset
 			l.UpdateViewport()
 			l.SetFocus(false)
 			l.Master.Albums.updateAlbums(l.Data[l.Cursor].Id)
-			l.Master.Tracks.SetFocus(true)
+			l.Master.Albums.SetFocus(true)
 		case tea.MouseButtonWheelDown:
 			l.MoveDown(1)
 		case tea.MouseButtonWheelUp:
@@ -101,24 +104,20 @@ func (l *Libraries) View() string {
 	return out
 }
 
-func (l *Libraries) MoveDown(amount int) {
-	if l.Cursor < len(l.Data)-1 {
-		l.Cursor += amount
-		if l.Cursor >= l.Viewport.YOffset+l.Viewport.Height {
-			l.Viewport.ScrollDown(1)
-		}
+func (t *Libraries) MoveDown(amount int) {
+	t.Cursor = min(t.Cursor+amount, len(t.Data)-1)
+	if t.Cursor >= t.Viewport.YOffset+t.Viewport.Height {
+		t.Viewport.ScrollDown(amount)
 	}
-	l.UpdateViewport()
+	t.UpdateViewport()
 }
 
-func (l *Libraries) MoveUp(amount int) {
-	if l.Cursor > 0 {
-		l.Cursor -= amount
-		if l.Cursor < l.Viewport.YOffset {
-			l.Viewport.ScrollUp(1)
-		}
+func (t *Libraries) MoveUp(amount int) {
+	t.Cursor = max(t.Cursor-amount, 0)
+	if t.Cursor < t.Viewport.YOffset {
+		t.Viewport.ScrollUp(amount)
 	}
-	l.UpdateViewport()
+	t.UpdateViewport()
 }
 
 func (l *Libraries) UpdateViewport() {

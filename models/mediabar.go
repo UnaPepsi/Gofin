@@ -2,7 +2,6 @@ package models
 
 import (
 	"fmt"
-	"log"
 	"regexp"
 	"strings"
 	"time"
@@ -20,12 +19,14 @@ type Mediabar struct {
 	Paused          bool
 	CurrentSecond   float64
 	NowPlaying      string
+	NowPlayingId    string
 	Muted           bool
 	Color           lipgloss.Color
 	Master          *Model
 }
 
 type tickMsg time.Time
+
 var r = regexp.MustCompile(".+Audio/(?P<Id>.+)/.+")
 
 func (m *Mediabar) Init() tea.Cmd {
@@ -46,12 +47,13 @@ func (m *Mediabar) Init() tea.Cmd {
 				case "duration":
 					m.DurationSeconds = msg["data"].(float64)
 				case "media-title":
+					//https://stackoverflow.com/a/66053163
+					path := p.GetCurrentPath()
+					matches := r.FindStringSubmatch(path)
+					idIndex := r.SubexpIndex("Id")
+					m.NowPlayingId = matches[idIndex]
 					if msg["data"] == "stream?static=true" { //sometimes mpv can't get a track's title
-						//https://stackoverflow.com/a/66053163
-						path := p.GetCurrentPath()
-						matches := r.FindStringSubmatch(path)
-						idIndex := r.SubexpIndex("Id")
-						m.NowPlaying = m.Master.Tracks.GetNameFromId(matches[idIndex])
+						m.NowPlaying = m.Master.Tracks.GetNameFromId(m.NowPlayingId)
 					} else {
 						m.NowPlaying = msg["data"].(string)
 					}
@@ -82,7 +84,6 @@ func (m *Mediabar) Update(msg tea.Msg) (*Mediabar, tea.Cmd) {
 		x, _ := z.Pos(msg)
 		endX := z.EndX
 		percent := float64(x) / float64(endX) * 100
-		log.Println(x, endX, percent)
 		p := player.NewPlayer()
 		p.SeekPercent(percent)
 	case tickMsg:
@@ -92,7 +93,6 @@ func (m *Mediabar) Update(msg tea.Msg) (*Mediabar, tea.Cmd) {
 }
 
 func (m *Mediabar) View() string {
-	// log.Println(m.Color,"color",m.NowPlaying,"np")
 	switch {
 	case m.Muted:
 		m.Color = Red

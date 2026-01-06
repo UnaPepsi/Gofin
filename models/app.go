@@ -15,6 +15,7 @@ const (
 	Secondary lipgloss.Color = lipgloss.Color("#5AC9E2")
 	Unfocused lipgloss.Color = lipgloss.Color("240")
 	Red       lipgloss.Color = lipgloss.Color("#FF5555")
+	Green     lipgloss.Color = lipgloss.Color("#7CFC00")
 )
 
 var (

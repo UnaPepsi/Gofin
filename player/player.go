@@ -45,7 +45,6 @@ func NewPlayer() *Player {
 }
 
 func (p *Player) connect() error {
-	log.Println("called!")
 	if p.conn != nil { //alr connected
 		// log.Println("conn is not nil")
 		return nil
@@ -165,7 +164,7 @@ func (p *Player) listenMessages() {
 }
 
 func (p *Player) play(url string, method string) {
-	log.Println("Called play forrr:", url, method)
+	// log.Println("Called play forrr:", url, method)
 	p.playerMutex.Lock()
 	defer p.playerMutex.Unlock()
 	if err := p.connect(); err != nil {

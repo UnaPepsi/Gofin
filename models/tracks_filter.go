@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 type TracksSort struct {
@@ -29,7 +30,7 @@ func (ts *TracksSort) Init() tea.Cmd {
 
 	ts.style = lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
-		Padding(0,1).
+		Padding(0, 1).
 		Align(lipgloss.Center, lipgloss.Center).
 		BorderForeground(Secondary)
 	return nil
@@ -42,23 +43,9 @@ func (ts *TracksSort) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "k", "up":
-			if ts.Cursor > 0 {
-				ts.Cursor--
-				if ts.Cursor < ts.Viewport.YOffset {
-					ts.Viewport.ScrollUp(1)
-				}
-			}
-			ts.UpdateViewport()
-			return ts, nil
+			ts.MoveUp(1)
 		case "j", "down":
-			if ts.Cursor < len(ts.SortOptions)-1 {
-				ts.Cursor++
-				if ts.Cursor >= ts.Viewport.YOffset+ts.Viewport.Height {
-					ts.Viewport.ScrollDown(1)
-				}
-			}
-			ts.UpdateViewport()
-			return ts, nil
+			ts.MoveDown(1)
 		case "g":
 			ts.Cursor = 0
 			ts.Viewport.GotoTop()
@@ -77,6 +64,25 @@ func (ts *TracksSort) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			ts.SortOrder = api.Descending
 		case "f", "escape":
 			ts.IsActive = false
+		}
+	case tea.MouseMsg:
+		switch msg.Button {
+		case tea.MouseButtonLeft:
+			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+			zFilter := zone.Get("track_filter")
+			_, mouseY := zFilter.Pos(msg)
+			if mouseY > len(ts.SortOptions) {
+				break
+			}
+			ts.SortBy, _ = api.SortByString(ts.SortOptions[mouseY-1])
+			ts.Tracks.reloadTracks()
+			ts.IsActive = false
+		case tea.MouseButtonWheelDown:
+			ts.MoveDown(1)
+		case tea.MouseButtonWheelUp:
+			ts.MoveUp(1)
 		}
 	}
 	return ts, nil
@@ -99,9 +105,29 @@ func (ts *TracksSort) UpdateViewport() {
 		}
 
 	}
-	ts.Viewport.Height = min(len(ts.SortOptions), ts.Tracks.Table.Height() - 2)
+	ts.Viewport.Height = min(len(ts.SortOptions), ts.Tracks.Viewport.Height-2)
 	ts.Viewport.Width = widest
 	ts.Viewport.SetContent(builder.String())
+}
+
+func (ts *TracksSort) MoveDown(amount int) {
+	if ts.Cursor < len(ts.SortOptions)-1 {
+		ts.Cursor += amount
+		if ts.Cursor >= ts.Viewport.YOffset+ts.Viewport.Height {
+			ts.Viewport.ScrollDown(1)
+		}
+	}
+	ts.UpdateViewport()
+}
+
+func (ts *TracksSort) MoveUp(amount int) {
+	if ts.Cursor > 0 {
+		ts.Cursor -= amount
+		if ts.Cursor < ts.Viewport.YOffset {
+			ts.Viewport.ScrollUp(1)
+		}
+	}
+	ts.UpdateViewport()
 }
 
 func (ts *TracksSort) View() string {
@@ -120,7 +146,7 @@ func (ts *TracksSort) View() string {
 		desc = FocusText.Render(desc)
 	}
 	ascDescOut := ts.style.Render(
-		lipgloss.JoinHorizontal(lipgloss.Center,asc,desc),
+		lipgloss.JoinHorizontal(lipgloss.Center, asc, desc),
 	)
 
 	render := lipgloss.Place(
@@ -130,7 +156,7 @@ func (ts *TracksSort) View() string {
 		lipgloss.Center,
 		lipgloss.JoinVertical(
 			lipgloss.Center,
-			sortOut,ascDescOut,
+			sortOut, ascDescOut,
 		),
 	)
 	return render

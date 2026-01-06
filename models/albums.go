@@ -33,19 +33,19 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		searchHeight := lipgloss.Height(a.Master.Search.View())
 		height := a.Master.Height - 6 - (libHeight + searchHeight)
 
-		a.Viewport.Height = (height)
-		// view := a.View()
-		// a.Viewport.Height = lipgloss.Height(view)
+		a.Viewport.Height = height
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
 			a.SetFocus(false)
 		case "k", "up":
 			a.MoveUp(1)
-			return a, nil
 		case "j", "down":
 			a.MoveDown(1)
-			return a, nil
+		case "ctrl+d":
+			a.MoveDown(a.Viewport.Height / 2)
+		case "ctrl+u":
+			a.MoveUp(a.Viewport.Height / 2)
 		case "g", "home":
 			a.Cursor = 0
 			a.Viewport.GotoTop()
@@ -68,10 +68,11 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			zAlb := zone.Get("albums")
 			_, mouseY := zAlb.Pos(msg)
-			if mouseY > len(a.Data) {
+			mouseY--
+			if mouseY > len(a.Data)-1 || mouseY < 0 {
 				break
 			}
-			a.Cursor = mouseY - 1
+			a.Cursor = mouseY + a.Viewport.YOffset
 			a.UpdateViewport()
 			a.SetFocus(false)
 			a.Master.Tracks.updateTracks(a.Data[a.Cursor].Id)
@@ -87,10 +88,6 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *Albums) View() string {
-	// libHeight := lipgloss.Height(a.Master.Libraries.View())
-	// searchHeight := lipgloss.Height(a.Master.Search.View())
-	// height := a.Master.Height - 4 - (libHeight + searchHeight)
-
 	view := a.Viewport.View()
 	box := Div.
 		BorderForeground(a.Color).
@@ -105,21 +102,17 @@ func (a *Albums) View() string {
 }
 
 func (a *Albums) MoveDown(amount int) {
-	if a.Cursor < len(a.Data)-1 {
-		a.Cursor += amount
-		if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
-			a.Viewport.ScrollDown(1)
-		}
+	a.Cursor = min(a.Cursor+amount, len(a.Data)-1)
+	if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
+		a.Viewport.ScrollDown(amount)
 	}
 	a.UpdateViewport()
 }
 
 func (a *Albums) MoveUp(amount int) {
-	if a.Cursor > 0 {
-		a.Cursor -= amount
-		if a.Cursor < a.Viewport.YOffset {
-			a.Viewport.ScrollUp(1)
-		}
+	a.Cursor = max(a.Cursor-amount, 0)
+	if a.Cursor < a.Viewport.YOffset {
+		a.Viewport.ScrollUp(amount)
 	}
 	a.UpdateViewport()
 }
