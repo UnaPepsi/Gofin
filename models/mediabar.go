@@ -22,7 +22,7 @@ type Mediabar struct {
 	NowPlayingId    string
 	Muted           bool
 	Color           lipgloss.Color
-	Master          *Model
+	*Master
 }
 
 type tickMsg time.Time
@@ -52,11 +52,9 @@ func (m *Mediabar) Init() tea.Cmd {
 					matches := r.FindStringSubmatch(path)
 					idIndex := r.SubexpIndex("Id")
 					m.NowPlayingId = matches[idIndex]
-					if msg["data"] == "stream?static=true" { //sometimes mpv can't get a track's title
-						m.NowPlaying = m.Master.Tracks.GetNameFromId(m.NowPlayingId)
-					} else {
-						m.NowPlaying = msg["data"].(string)
-					}
+					m.NowPlaying = msg["data"].(string)
+					m.Shift()
+					m.Tracks.UpdateViewport() //updates nowplaying color on tracks
 				case "mute", "volume":
 					data := msg["data"]
 					muted, mOk := data.(bool)

@@ -23,17 +23,17 @@ var (
 	FocusText = lipgloss.NewStyle().Foreground(Focused)
 )
 
-type Model struct {
-	Width     int
-	Height    int
-	Search    *Search
-	Libraries *Libraries
-	Albums    *Albums
-	Tracks    *Tracks
-	Mediabar  *Mediabar
+type Master struct {
+	Width  int
+	Height int
+	*Search
+	*Libraries
+	*Albums
+	*Tracks
+	*Mediabar
 }
 
-func (m *Model) Init() tea.Cmd {
+func (m *Master) Init() tea.Cmd {
 	return tea.Batch(
 		m.Search.Init(),
 		m.Libraries.Init(),
@@ -43,7 +43,7 @@ func (m *Model) Init() tea.Cmd {
 	)
 }
 
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -76,6 +76,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Albums.SetFocus(false)
 				m.Libraries.SetFocus(false)
 			}
+		case "c":
+			if !m.Search.TextInput.Focused() {
+				m.Search.TextInput.Reset()
+				m.Tracks.filterTracks("")
+			}
 		}
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
@@ -93,7 +98,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.updateFocusedOnly(msg)
 }
 
-func (m *Model) updateFocusedOnly(msg tea.Msg) tea.Cmd {
+func (m *Master) updateFocusedOnly(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	switch {
 	case m.Libraries.Focused:
@@ -111,7 +116,7 @@ func (m *Model) updateFocusedOnly(msg tea.Msg) tea.Cmd {
 	return tea.Batch(cmd, mbCmd)
 }
 
-func (m *Model) updateAll(msg tea.Msg) tea.Cmd {
+func (m *Master) updateAll(msg tea.Msg) tea.Cmd {
 	cmds := make([]tea.Cmd, 5)
 	var cmd tea.Cmd
 	_, cmd = m.Libraries.Update(msg)
@@ -127,7 +132,7 @@ func (m *Model) updateAll(msg tea.Msg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *Model) View() string {
+func (m *Master) View() string {
 	return zone.Scan(
 		lipgloss.JoinVertical(
 			lipgloss.Left,
@@ -146,8 +151,8 @@ func (m *Model) View() string {
 	)
 }
 
-func MainModel() *Model {
-	m := &Model{
+func MainModel() *Master {
+	m := &Master{
 		Search:    &Search{},
 		Libraries: &Libraries{},
 		Albums:    &Albums{},
@@ -177,7 +182,14 @@ func makeTopBorder(title string, totalWidth int, color lipgloss.Color) string {
 func makeTopBorderCentered(title string, totalWidth int, color lipgloss.Color) string {
 	title = " " + title + " "
 	titleWidth := lipgloss.Width(title)
-	left := "╭" + strings.Repeat("─", max(totalWidth-titleWidth, 2)/2-1)
-	right := strings.Repeat("─", max(totalWidth-titleWidth, 0)/2) + "╮"
-	return lipgloss.NewStyle().Foreground(color).Render(left + title + right)
+
+	remaining := max(totalWidth-titleWidth-2, 0)
+	leftCount := remaining / 2
+	rightCount := remaining - leftCount
+
+	left := "╭" + strings.Repeat("─", leftCount)
+	right := strings.Repeat("─", rightCount) + "╮"
+	return lipgloss.NewStyle().
+		Foreground(color).
+		Render(left + title + right)
 }

@@ -16,7 +16,7 @@ type Libraries struct {
 	Color    lipgloss.Color
 	Focused  bool
 	Data     []api.Item
-	Master   *Model
+	*Master
 }
 
 func (l *Libraries) Init() tea.Cmd {

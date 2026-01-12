@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -71,6 +70,7 @@ func (p *Player) connect() error {
 
 		if err = p.cmd.Wait(); err != nil {
 			log.Printf("mpv had an error executing: %v\n", err.Error())
+			p.conn = nil
 		}
 	}()
 
@@ -163,22 +163,42 @@ func (p *Player) listenMessages() {
 	}
 }
 
-func (p *Player) play(url string, method string) {
+func (p *Player) play(url string, method string, args ...any) {
 	// log.Println("Called play forrr:", url, method)
 	p.playerMutex.Lock()
 	defer p.playerMutex.Unlock()
 	if err := p.connect(); err != nil {
 		log.Println(err.Error())
 	}
-	p.send("loadfile", url, method)
+	combined := append([]any{"loadfile", url, method}, args...)
+	p.send(combined...)
 }
 
-func (p *Player) PlayAppend(url string) {
-	p.play(url, "append-play")
+// Sometimes mpv can't get the title off the url, so we set it manually
+func (p *Player) PlayAppend(url string, title string) {
+	//https://mpv.io/manual/master/#low-latency-playback:~:text=of%20the%20playlist.-,This%20argument,-will%20be%20ignored
+	p.play(url, "append-play", -1,
+		map[string]any{
+			"force-media-title": title,
+		},
+	)
 }
 
-func (p *Player) PlayNext(url string) {
-	p.play(url, "insert-next-play")
+func (p *Player) PlayNext(url string, title string) {
+	//https://mpv.io/manual/master/#low-latency-playback:~:text=of%20the%20playlist.-,This%20argument,-will%20be%20ignored
+	p.play(url, "insert-next-play", -1,
+		map[string]any{
+			"force-media-title": title,
+		},
+	)
+}
+
+func (p *Player) PlayIndex(url string, index uint16, title string) {
+	p.play(url, "insert-at-play", index,
+		map[string]any{
+			"force-media-title": title,
+		},
+	)
 }
 
 func (p *Player) ClearPlaylist() {
@@ -220,26 +240,21 @@ func (p *Player) Skip() {
 	p.send("playlist-next")
 }
 
+func (p *Player) Move(index uint16) {
+	p.send("playlist-play-index", index)
+}
+
 func (p *Player) Previous() {
 	p.send("playlist-prev")
 }
 
-func (p *Player) IsPlaylistFinished() bool {
-	count, err := p.send("get_property", "playlist/count")
+func (p *Player) PlaylistPos() (int, error) {
+	pos, err := p.send("get_property", "playlist-pos")
 	if err != nil {
-		log.Printf("Couldn't get playlist length: %v\n", err.Error())
-		return false
+		log.Printf("Couldn't get path: %v\n", err.Error())
+		return -1, err
 	}
-	countData := int(count["data"].(float64)) - 1
-
-	status, err := p.send("get_property", fmt.Sprintf("playlist/%d/current", countData))
-	if err != nil {
-		log.Printf("Couldn't get playlist status for index %d: %v\n", countData, err.Error())
-		return false
-	}
-
-	val, ok := status["data"]
-	return status["error"] != "property unavailable" && ok && val.(bool)
+	return int(pos["data"].(float64)), nil
 }
 
 func (p *Player) GetCurrentPath() string {

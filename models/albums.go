@@ -16,7 +16,7 @@ type Albums struct {
 	Color    lipgloss.Color
 	Focused  bool
 	Data     []api.Item
-	Master   *Model
+	*Master
 }
 
 func (a *Albums) Init() tea.Cmd {

@@ -32,18 +32,21 @@ type Column struct {
 type Row []string
 
 type Tracks struct {
-	Viewport          viewport.Model
-	Columns           []Column
-	Rows              []Row
-	Data              []api.Item
-	Styles            Styles
-	Cursor            int
-	Focused           bool
-	Color             lipgloss.Color
-	CurrentAlbum      string
-	Filter            *TracksSort
-	Master            *Model
+	Viewport viewport.Model
+	Columns  []Column
+	Rows     []Row
+	Data     []api.Item
+	Styles
+	Cursor  int
+	Focused bool
+	lipgloss.Color
+	CurrentAlbum string
+	Sort         *TracksSort
+	*Queue
+	*Master
 	SelectedIndicator int
+	LastItemQueue     uint16
+	Playlist          []string
 }
 
 func (t *Tracks) Init() tea.Cmd {
@@ -62,8 +65,10 @@ func (t *Tracks) Init() tea.Cmd {
 	s.Cell = lipgloss.NewStyle().
 		PaddingRight(5)
 	t.Color = Unfocused
-	t.Filter = &TracksSort{Tracks: t}
-	t.Filter.Init()
+	t.Sort = &TracksSort{Tracks: t}
+	t.Sort.Init()
+	t.Queue = &Queue{Tracks: t}
+	t.Queue.Init()
 	return nil
 }
 
@@ -72,18 +77,18 @@ func (t *Tracks) Init() tea.Cmd {
 // you can test this yourself, set a local http server, and load songs from it using mpv
 func (t *Tracks) LoadSongs(start uint16) {
 	p := player.NewPlayer()
+	t.Playlist = t.Playlist[:0]
 
-	// last song, without this, pressing enter on the last song doesn't load anything after since this is the last item
-	// skip if theres only 1 song, otherwise this would result in an infinite recursion
-	if len(t.Data)-1 <= int(start) && len(t.Data) != 1 {
-		row := t.Data[start]
-		url := api.GetSongURL(row.Id)
-		p.PlayAppend(url)
-		t.LoadSongs(0)
-	}
 	for _, row := range t.Data[start:] {
 		url := api.GetSongURL(row.Id)
-		p.PlayAppend(url)
+		p.PlayAppend(url, row.Name)
+		t.Playlist = append(t.Playlist, row.Name)
+	}
+	// load tracks behind `start` to complete a full album loop
+	for _, row := range t.Data[:start] {
+		url := api.GetSongURL(row.Id)
+		p.PlayAppend(url, row.Name)
+		t.Playlist = append(t.Playlist, row.Name)
 	}
 }
 
@@ -105,13 +110,18 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		t.UpdateViewport()
 
-		filter, _ := t.Filter.Update(msg)
-		t.Filter = filter.(*TracksSort)
+		filter, _ := t.Sort.Update(msg)
+		t.Sort = filter.(*TracksSort)
 		return t, nil
 	case tea.KeyMsg:
-		if t.Filter.IsActive {
-			filter, _ := t.Filter.Update(msg)
-			t.Filter = filter.(*TracksSort)
+		if t.Sort.IsActive {
+			filter, _ := t.Sort.Update(msg)
+			t.Sort = filter.(*TracksSort)
+			return t, nil
+		}
+		if t.Queue.IsActive {
+			queue, _ := t.Queue.Update(msg)
+			t.Queue = queue.(*Queue)
 			return t, nil
 		}
 		p := player.NewPlayer()
@@ -123,10 +133,10 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "j", "down":
 			t.MoveDown(1)
 		case "g", "home":
-			t.Viewport.GotoTop()
+			t.MoveUp(t.Cursor)
 			t.UpdateViewport()
 		case "G", "end":
-			t.Viewport.GotoBottom()
+			t.MoveDown(len(t.Rows))
 			t.UpdateViewport()
 		case "ctrl+d":
 			t.MoveDown(t.Viewport.Height / 2)
@@ -138,6 +148,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.MoveUp(t.Viewport.Height)
 		case "enter":
 			p.Stop()
+			t.LastItemQueue = 0
 			i := t.Cursor
 			song := t.Rows[i]
 			index, _ := strconv.Atoi(song[4])
@@ -149,24 +160,45 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				t.UpdateViewport()
 			}()
 		case "N":
+			t.LastItemQueue++
 			i := t.Cursor
 			song := t.Rows[i]
+			index, err := p.PlaylistPos()
+			index++
+			if err != nil {
+				t.LastItemQueue--
+				break
+			}
+			// if index < 0 {
+			// 	t.Playlist = t.Playlist[:0]
+			// 	t.Playlist = append(t.Playlist, song[0])
+			// } else {
+			// 	t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
+			// }
+			t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
 			go func() {
 				t.SelectedIndicator = i
 				t.UpdateViewport()
 				url := api.GetSongURL(song[3])
-				p.PlayNext(url)
+				p.PlayNext(url, song[0])
 				t.SelectedIndicator = -1
 				t.UpdateViewport()
 			}()
 		case "A":
+			t.LastItemQueue++
+			index := t.LastItemQueue
 			i := t.Cursor
 			song := t.Rows[i]
+			if index > uint16(len(t.Playlist)) {
+				t.Playlist = append(t.Playlist, song[0])
+			} else {
+				t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
+			}
 			go func() {
 				t.SelectedIndicator = i
 				t.UpdateViewport()
 				url := api.GetSongURL(song[3])
-				p.PlayAppend(url)
+				p.PlayIndex(url, index, song[0])
 				t.SelectedIndicator = -1
 				t.UpdateViewport()
 			}()
@@ -187,12 +219,20 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "shift+right":
 			p.SeekRelative(5)
 		case "f":
-			t.Filter.IsActive = true
+			t.Sort.IsActive = true
+		case "q":
+			t.Queue.UpdateViewport()
+			t.Queue.IsActive = true
 		}
 	case tea.MouseMsg:
-		if t.Filter.IsActive {
-			filter, _ := t.Filter.Update(msg)
-			t.Filter = filter.(*TracksSort)
+		if t.Sort.IsActive {
+			filter, _ := t.Sort.Update(msg)
+			t.Sort = filter.(*TracksSort)
+			return t, nil
+		}
+		if t.Queue.IsActive {
+			queue, _ := t.Queue.Update(msg)
+			t.Queue = queue.(*Queue)
 			return t, nil
 		}
 		switch msg.Button {
@@ -210,6 +250,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.Cursor = i
 			t.UpdateViewport()
 
+			t.LastItemQueue = 0
 			song := t.Rows[i]
 			index, _ := strconv.Atoi(song[4])
 			go func() {
@@ -245,8 +286,11 @@ func (t *Tracks) View() string {
 	lines[0] = top
 
 	out := strings.Join(lines, "\n")
-	if t.Filter.IsActive {
-		return overlay.Composite(zone.Mark("track_filter", t.Filter.View()), out, overlay.Center, overlay.Center, 0, 0)
+	if t.Sort.IsActive {
+		return overlay.Composite(zone.Mark("track_sort", t.Sort.View()), out, overlay.Center, overlay.Center, 0, 0)
+	}
+	if t.Queue.IsActive {
+		return overlay.Composite(zone.Mark("track_queue", t.Queue.View()), out, overlay.Center, overlay.Center, 0, 0)
 	}
 	return out
 }
@@ -344,7 +388,7 @@ func (t *Tracks) updateTracks(album string) {
 		return
 	}
 	var err error
-	t.Data, err = api.GetSongs(album, t.Filter.SortBy, t.Filter.SortOrder)
+	t.Data, err = api.GetSongs(album, t.Sort.SortBy, t.Sort.SortOrder)
 	if err != nil {
 		log.Printf("Couldn't get tracks: %v", err.Error())
 		return
@@ -393,4 +437,9 @@ func FormatDurationSeconds(totalSeconds int) string {
 		secondsF = "0" + secondsF
 	}
 	return minutesF + ":" + secondsF
+}
+
+func InsertAt[T any](slice []T, item T, index uint) []T {
+	r := append([]T{item}, slice[index:]...)
+	return append(slice[:index], r...)
 }

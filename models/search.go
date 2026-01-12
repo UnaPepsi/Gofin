@@ -11,7 +11,7 @@ import (
 type Search struct {
 	TextInput textinput.Model
 	Color     lipgloss.Color
-	Master    *Model
+	*Master
 }
 
 func (s *Search) Init() tea.Cmd {
