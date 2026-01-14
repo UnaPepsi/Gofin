@@ -2,10 +2,12 @@ package models
 
 import (
 	"fmt"
+	"log"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/UnaPepsi/gofin/api"
 	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
@@ -33,38 +35,68 @@ func (m *Mediabar) Init() tea.Cmd {
 	m.Paused = true
 	m.Color = Unfocused
 	m.Progress = progress.New(progress.WithScaledGradient("#00AED9", "#5AC9E2"), progress.WithoutPercentage())
-	go func() {
-		p := player.NewPlayer()
-		messages := make(chan map[string]any, 10)
-		p.Subscribe(messages)
-		for msg := range messages {
-			if eventName, ok := msg["name"]; ok {
-				switch eventName {
-				case "pause":
-					m.Paused = msg["data"].(bool)
-				case "time-pos":
-					m.CurrentSecond = msg["data"].(float64)
-				case "duration":
-					m.DurationSeconds = msg["data"].(float64)
-				case "media-title":
-					//https://stackoverflow.com/a/66053163
-					path := p.GetCurrentPath()
-					matches := r.FindStringSubmatch(path)
-					idIndex := r.SubexpIndex("Id")
-					m.NowPlayingId = matches[idIndex]
-					m.NowPlaying = msg["data"].(string)
-					m.Shift()
-					m.Tracks.UpdateViewport() //updates nowplaying color on tracks
-				case "mute", "volume":
-					data := msg["data"]
-					muted, mOk := data.(bool)
-					vol, vOk := data.(float64)
-					m.Muted = (mOk && muted) || (vOk && vol <= 0)
+	go m.listenEvents()
+	go m.reportPlayback()
+	return m.tickCmd()
+}
+
+func (m *Mediabar) listenEvents() {
+	p := player.NewPlayer()
+	messages := make(chan map[string]any, 20)
+	p.Subscribe(messages)
+	for msg := range messages {
+		switch msg["event"] {
+		case "seek":
+			if m.NowPlayingId != "" {
+				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+			}
+		case "property-change":
+			switch msg["name"] {
+			case "pause":
+				m.Paused = msg["data"].(bool)
+				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+			case "duration":
+				m.DurationSeconds = msg["data"].(float64)
+			case "media-title":
+				if m.NowPlayingId != "" {
+					api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
+				}
+
+				//https://stackoverflow.com/a/66053163
+				path := p.GetCurrentPath()
+				matches := r.FindStringSubmatch(path)
+				idIndex := r.SubexpIndex("Id")
+				m.NowPlayingId = matches[idIndex]
+				m.NowPlaying = msg["data"].(string)
+				m.Shift()
+				m.Tracks.UpdateViewport() //updates nowplaying color on tracks
+
+				api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
+			case "time-pos":
+				m.CurrentSecond = msg["data"].(float64)
+			case "mute", "volume":
+				data := msg["data"]
+				muted, mOk := data.(bool)
+				vol, vOk := data.(float64)
+				m.Muted = (mOk && muted) || (vOk && vol <= 0)
+				if m.NowPlayingId != "" {
+					api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
 				}
 			}
 		}
-	}()
-	return m.tickCmd()
+	}
+}
+
+func (m *Mediabar) reportPlayback() {
+	for {
+		np := m.NowPlayingId
+		s := m.CurrentSecond
+		if np != "" {
+			log.Printf("Reporting playback for %s, at second: %v\n", np, s)
+			api.ReportPlayback(np, uint(s), api.Progress, m.Paused, m.Muted)
+		}
+		time.Sleep(30 * time.Second) //TODO: set this in .env or config
+	}
 }
 
 func (m *Mediabar) Update(msg tea.Msg) (*Mediabar, tea.Cmd) {

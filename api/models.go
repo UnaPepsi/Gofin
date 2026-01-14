@@ -13,6 +13,9 @@ type AuthResponse struct {
 		// Name string `json:"Name"`
 		Id string `json:"Id"`
 	} `json:"User"`
+	SessionInfo struct {
+		Id string `json:"Id"`
+	} `json:"SessionInfo"`
 	AccessToken string `json:"AccessToken"`
 }
 
@@ -40,9 +43,4 @@ func (s Item) FormatDuration() string {
 		secondsF = "0" + secondsF
 	}
 	return minutesF + ":" + secondsF
-}
-
-// songs only
-func (s Item) FormatSeconds() uint {
-	return uint(s.RunTimeTicks) / 10_000 / 1_000
 }

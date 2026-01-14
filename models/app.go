@@ -3,6 +3,7 @@ package models
 import (
 	"strings"
 
+	"github.com/UnaPepsi/gofin/api"
 	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -48,6 +49,9 @@ func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":
+			if m.NowPlayingId != "" {
+				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
+			}
 			player.NewPlayer().Stop()
 			return m, tea.Quit
 		case "/":

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -23,31 +24,36 @@ var user User
 type SortBy int
 
 const (
-	IndexNumber          SortBy = iota
-	DateLastContentAdded 
-	IsFavoriteOrLiked 
-	AirTime 
-	CriticRating 
-	PlayCount 
-	ProductionYear 
-	CommunityRating 
-	Random 
-	SortName 
-	DatePlayed 
-	OfficialRating 
-	DateCreated 
-	Artist 
-	Album 
-	Default 
+	IndexNumber SortBy = iota
+	DateLastContentAdded
+	IsFavoriteOrLiked
+	AirTime
+	CriticRating
+	PlayCount
+	ProductionYear
+	CommunityRating
+	Random
+	SortName
+	DatePlayed
+	OfficialRating
+	DateCreated
+	Artist
+	Album
+	Default
 )
 
 type SortOrder string
+type PlayBackReport string
 
 const (
-	Ascending  SortOrder = "Ascending"
-	Descending SortOrder = "Descending"
+	Ascending  SortOrder      = "Ascending"
+	Descending SortOrder      = "Descending"
+	Started    PlayBackReport = ""
+	Progress   PlayBackReport = "/Progress"
+	Stopped    PlayBackReport = "/Stopped"
 )
 
+var playSessionId string = uuid.NewString()
 var envPath string
 
 func Init() {
@@ -55,7 +61,7 @@ func Init() {
 	if err != nil {
 		log.Fatalf("Couldn't get config dir: %v", err.Error())
 	}
-	envPath = config+"/gofin/.env"
+	envPath = config + "/gofin/.env"
 	err = godotenv.Load(envPath)
 	if os.IsNotExist(err) {
 		if _, err := os.Create(envPath); err != nil {
@@ -112,9 +118,7 @@ func LoginCredentials(u string, p string) (err error) {
 		return
 	}
 	if resp.StatusCode != 200 {
-		err = &BadRequest{
-			resp.StatusCode, "Failed to log-in: Got: " + resp.Status,
-		}
+		err = errors.New("Failed to log-in: Got: " + resp.Status)
 		log.Println(err.Error())
 		return
 	}
@@ -136,7 +140,7 @@ func LoginCredentials(u string, p string) (err error) {
 	}
 	keys["API_KEY"] = user.Token
 	keys["USER_ID"] = user.Id
-	if err = godotenv.Write(keys,envPath); err != nil {
+	if err = godotenv.Write(keys, envPath); err != nil {
 		log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
 		err = nil
 		return
@@ -151,7 +155,7 @@ func SetServerURL(u string) (err error) {
 		return
 	}
 	keys["BASE_URL"] = u
-	if err = godotenv.Write(keys,envPath); err != nil {
+	if err = godotenv.Write(keys, envPath); err != nil {
 		log.Printf("Couldn't write to .env: %v", err.Error())
 		return
 	}
@@ -259,7 +263,7 @@ func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, e
 
 func GetSongURL(song string) string {
 	// return baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
-	return baseURL + "/Audio/" + song + "/stream?static=true"
+	return baseURL + "/Audio/" + song + "/stream?static=true&playSessionId=" + playSessionId
 }
 
 // unused
@@ -271,9 +275,7 @@ func GetSongBytes(song string) (b []byte, err error) {
 		return
 	}
 	if resp.StatusCode >= 300 {
-		err = &BadRequest{
-			resp.StatusCode, "Failed to get song: Got: " + resp.Status,
-		}
+		err = errors.New("Failed to get song: Got: " + resp.Status)
 		log.Println(err.Error())
 		return
 	}
@@ -283,4 +285,45 @@ func GetSongBytes(song string) (b []byte, err error) {
 		return
 	}
 	return
+}
+
+func ReportPlayback(song string, seconds uint, reportType PlayBackReport, isPaused bool, isMuted bool) (err error) {
+	ticks := SecondsToTicks(seconds)
+	payloadBytes, err := json.Marshal(map[string]any{
+		"CanSeek":       true,
+		"ItemId":        song,
+		"PositionTicks": ticks,
+		"IsPaused":      isPaused,
+		"IsMuted":       isMuted,
+		"PlaySessionId": playSessionId,
+	})
+	if err != nil {
+		log.Printf("Failed to marshal json: %v\n", err.Error())
+		return
+	}
+	body := bytes.NewReader(payloadBytes)
+	url := baseURL + "/Sessions/Playing" + string(reportType)
+	log.Printf("Trying to report playback: %s. %d. %s\n", url, ticks, playSessionId)
+	req, err := http.NewRequest(http.MethodPost, url, body)
+	if err != nil {
+		log.Printf("Failed to initialize request: %v\n", err.Error())
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 204 {
+		err = errors.New("Failed to report playback state. Got: " + resp.Status)
+		log.Println(err.Error())
+	}
+	return
+}
+
+// songs only
+func SecondsToTicks(s uint) uint {
+	return s * 1_000 * 10_000
 }
