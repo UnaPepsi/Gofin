@@ -48,18 +48,18 @@ func (m *Mediabar) listenEvents() {
 		switch msg["event"] {
 		case "seek":
 			if m.NowPlayingId != "" {
-				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
 			}
 		case "property-change":
 			switch msg["name"] {
 			case "pause":
 				m.Paused = msg["data"].(bool)
-				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
 			case "duration":
 				m.DurationSeconds = msg["data"].(float64)
 			case "media-title":
 				if m.NowPlayingId != "" {
-					api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
+					go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
 				}
 
 				//https://stackoverflow.com/a/66053163
@@ -71,7 +71,7 @@ func (m *Mediabar) listenEvents() {
 				m.Shift()
 				m.Tracks.UpdateViewport() //updates nowplaying color on tracks
 
-				api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
+				go api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
 			case "time-pos":
 				m.CurrentSecond = msg["data"].(float64)
 			case "mute", "volume":
@@ -79,9 +79,6 @@ func (m *Mediabar) listenEvents() {
 				muted, mOk := data.(bool)
 				vol, vOk := data.(float64)
 				m.Muted = (mOk && muted) || (vOk && vol <= 0)
-				if m.NowPlayingId != "" {
-					api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
-				}
 			}
 		}
 	}

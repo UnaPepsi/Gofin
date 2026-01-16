@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
+	"github.com/mattn/go-runewidth"
 )
 
 const (
@@ -178,6 +179,7 @@ func makeTopBorder(title string, totalWidth int, color lipgloss.Color) string {
 	} else {
 		title = "╭─ " + title + " "
 	}
+	title = runewidth.Truncate(title, totalWidth, "─")
 	titleWidth := lipgloss.Width(title)
 	right := strings.Repeat("─", max(totalWidth-titleWidth, 0)) + "╮"
 	return lipgloss.NewStyle().Foreground(color).Render(title + right)

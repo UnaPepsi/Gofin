@@ -200,7 +200,6 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	params.Add("StartIndex", "0")
 	params.Add("Recursive", "true")
 	params.Add("SortOrder", string(sortOrder))
-	// params.Add("SortBy", "SortName")
 	params.Add("SortBy", sortBy.String())
 	params.Add("IncludeItemTypes", "MusicAlbum")
 	params.Add("ParentId", library)
@@ -228,15 +227,62 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	return
 }
 
-// TODO: maybe add a fake album thats just favorites?
-func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, err error) {
+func GetArtists(library string, sortBy SortBy, sortOrder SortOrder) (artists []Item, err error) {
+	params := url.Values{}
+	params.Add("SortOrder", string(Ascending))
+	params.Add("SortBy", SortName.String())
+	params.Add("MediaTypes", "Audio")
+	params.Add("ParentId", library)
+	url := baseURL + "/Artists?" + params.Encode()
+	log.Printf("Trying to get artists: %s\n", url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		log.Printf("Failed to initialize request: %v\n", err.Error())
+		return
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("MediaBrowser Token=%v", user.Token))
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
+	}
+	defer resp.Body.Close()
+	var artistsResponse ItemsResponse
+	if err = json.NewDecoder(resp.Body).Decode(&artistsResponse); err != nil {
+		log.Printf("Failed to parse response: %v\n", err.Error())
+		return
+	}
+	artists = artistsResponse.Items
+	return
+
+}
+
+func GetAlbumSongs(album string, sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
+	m := map[string]string{"ParentId":album}
+	return getSongs(m, sortBy, sortOrder)
+}
+
+func GetArtistSongs(artist string, sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
+	m := map[string]string{"ArtistIds":artist}
+	return getSongs(m, sortBy, sortOrder)
+}
+
+func GetOnlyFavoriteSongs(sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
+	m := map[string]string{"IsFavorite":"true"}
+	return getSongs(m, sortBy, sortOrder)
+}
+
+func getSongs(p map[string]string, sortBy SortBy, sortOrder SortOrder) (songs []Item, err error) {
 	params := url.Values{}
 	params.Add("StartIndex", "0")
 	params.Add("SortOrder", string(sortOrder))
-	// params.Add("SortBy", "DateCreated")
 	params.Add("SortBy", sortBy.String())
 	params.Add("MediaTypes", "Audio")
-	params.Add("ParentId", album)
+	params.Add("Recursive", "true")
+	for k, v := range p {
+		params.Add(k,v)
+	}
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
 	log.Printf("Trying to get songs: %s\n", url)
 	req, err := http.NewRequest(http.MethodGet, url, nil)
@@ -260,6 +306,7 @@ func GetSongs(album string, sortBy SortBy, sortOrder SortOrder) (songs []Item, e
 	songs = songsResponse.Items
 	return
 }
+
 
 func GetSongURL(song string) string {
 	// return baseURL + "/Items/" + song + "/Download?api_key=" + user.Token

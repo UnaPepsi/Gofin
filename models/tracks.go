@@ -40,8 +40,9 @@ type Tracks struct {
 	Cursor  int
 	Focused bool
 	lipgloss.Color
-	CurrentAlbum string
-	Sort         *TracksSort
+	CurrentAlbum  string
+	CurrentArtist string
+	Sort          *TracksSort
 	*Queue
 	*Master
 	SelectedIndicator int
@@ -380,20 +381,58 @@ func (t *Tracks) filterTracks(name string) {
 }
 
 func (t *Tracks) reloadTracks() {
-	t.updateTracks(t.CurrentAlbum)
+	if t.CurrentAlbum != "" {
+		t.updateTracksByAlbum(t.CurrentAlbum)
+	} else if t.CurrentArtist != "" {
+		t.updateTracksByArtist(t.CurrentArtist)
+	} else {
+		t.updateTracksByFavorite()
+	}
 }
 
-func (t *Tracks) updateTracks(album string) {
+func (t *Tracks) updateTracksByAlbum(album string) {
 	if album == "" {
 		return
 	}
 	var err error
-	t.Data, err = api.GetSongs(album, t.Sort.SortBy, t.Sort.SortOrder)
+	t.Data, err = api.GetAlbumSongs(album, t.Sort.SortBy, t.Sort.SortOrder)
 	if err != nil {
 		log.Printf("Couldn't get tracks: %v", err.Error())
 		return
 	}
+	t.CurrentAlbum = album
+	t.CurrentArtist = ""
+	t.refreshRowsData()
+}
 
+func (t *Tracks) updateTracksByArtist(artist string) {
+	if artist == "" {
+		return
+	}
+	var err error
+	t.Data, err = api.GetArtistSongs(artist, t.Sort.SortBy, t.Sort.SortOrder)
+	if err != nil {
+		log.Printf("Couldn't get tracks: %v", err.Error())
+		return
+	}
+	t.CurrentArtist = artist
+	t.CurrentAlbum = ""
+	t.refreshRowsData()
+}
+
+func (t *Tracks) updateTracksByFavorite() {
+	var err error
+	t.Data, err = api.GetOnlyFavoriteSongs(t.Sort.SortBy, t.Sort.SortOrder)
+	if err != nil {
+		log.Printf("Couldn't get tracks: %v", err.Error())
+		return
+	}
+	t.CurrentArtist = ""
+	t.CurrentAlbum = ""
+	t.refreshRowsData()
+}
+
+func (t *Tracks) refreshRowsData() {
 	t.Rows = make([]Row, len(t.Data))
 	for i, track := range t.Data {
 		t.Rows[i] = Row{
