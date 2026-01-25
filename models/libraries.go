@@ -1,6 +1,7 @@
 package models
 
 import (
+	"log"
 	"strings"
 
 	"github.com/UnaPepsi/gofin/api"
@@ -10,24 +11,27 @@ import (
 	zone "github.com/lrstanley/bubblezone"
 )
 
+type LibraryType uint
+
+const (
+	Library LibraryType = iota
+	Favorite
+)
+
 type Libraries struct {
 	Viewport viewport.Model
 	Cursor   int
 	Color    lipgloss.Color
 	Focused  bool
 	Data     []api.Item
+	Rows     []api.Item
+	LibraryType
 	*Master
 }
 
 func (l *Libraries) Init() tea.Cmd {
 	l.SetFocus(true)
-	var err error
-	l.Data, err = api.GetLibraries()
-	if err != nil {
-		return nil
-	}
-
-	l.UpdateViewport()
+	l.updateLibrary()
 	return nil
 }
 
@@ -57,15 +61,34 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			l.Viewport.GotoBottom()
 			l.UpdateViewport()
 		case "enter":
-			l.Master.Albums.updateAlbums(l.Data[l.Cursor].Id)
 			l.SetFocus(false)
-			l.Master.Albums.SetFocus(true)
-			l.Master.Albums.Viewport.GotoTop()
+			switch l.LibraryType {
+			case Library:
+				if len(l.Rows) == 0 {
+					break
+				}
+				l.Master.Albums.updateAlbums(l.Rows[l.Cursor].Id)
+				l.Master.Albums.SetFocus(true)
+				l.Master.Albums.Viewport.GotoTop()
+			case Favorite:
+				l.updateTracksByFavorite()
+			}
+		case "right", "tab":
+			switch l.LibraryType {
+			case Library:
+				l.LibraryType = Favorite
+			case Favorite:
+				l.LibraryType = Library
+			}
+			l.updateLibrary()
 		}
 	case tea.MouseMsg:
 		switch msg.Button {
 		case tea.MouseButtonLeft:
 			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+			if len(l.Rows) == 0 {
 				break
 			}
 			zLib := zone.Get("libraries")
@@ -96,7 +119,14 @@ func (l *Libraries) View() string {
 		BorderForeground(l.Color).
 		Render(view)
 
-	top := makeTopBorder("Libraries", lipgloss.Width(box), l.Color)
+	var title string
+	switch l.LibraryType {
+	case Library:
+		title = "Library ->"
+	case Favorite:
+		title = "Favorites ->"
+	}
+	top := makeTopBorder(title, lipgloss.Width(box), l.Color)
 	lines := strings.Split(box, "\n")
 	lines[0] = top
 
@@ -105,7 +135,7 @@ func (l *Libraries) View() string {
 }
 
 func (t *Libraries) MoveDown(amount int) {
-	t.Cursor = min(t.Cursor+amount, len(t.Data)-1)
+	t.Cursor = min(t.Cursor+amount, len(t.Rows)-1)
 	if t.Cursor >= t.Viewport.YOffset+t.Viewport.Height {
 		t.Viewport.ScrollDown(amount)
 	}
@@ -121,12 +151,16 @@ func (t *Libraries) MoveUp(amount int) {
 }
 
 func (l *Libraries) UpdateViewport() {
+	if l.LibraryType == Favorite {
+		l.Viewport.SetContent(FocusText.Render("Favorites"))
+		return
+	}
 	var builder strings.Builder
-	for i, alb := range l.Data {
+	for i, lib := range l.Rows {
 		if i == l.Cursor {
-			builder.WriteString(FocusText.Render(alb.Name))
+			builder.WriteString(FocusText.Render(lib.Name))
 		} else {
-			builder.WriteString(alb.Name)
+			builder.WriteString(lib.Name)
 		}
 		if i != len(l.Data)-1 { //avoid extra newline at the end of the list
 			builder.WriteRune('\n')
@@ -143,4 +177,35 @@ func (l *Libraries) SetFocus(b bool) {
 	} else {
 		l.Color = Unfocused
 	}
+}
+
+func (l *Libraries) updateLibrary() {
+	var err error
+	switch l.LibraryType {
+	case Library:
+		l.Data, err = api.GetLibraries()
+	case Favorite:
+		l.Data = []api.Item{
+			{Name: "Favorites"},
+		}
+	}
+	if err != nil {
+		log.Printf("Could not get libraries: %v\n", err.Error())
+		return
+	}
+	l.filterLibraries(l.TextInput.Value())
+}
+
+func (l *Libraries) filterLibraries(name string) {
+	name = strings.ToLower(name)
+	rows := make([]api.Item, 0, len(l.Data))
+	for _, library := range l.Data {
+		if strings.Contains(strings.ToLower(library.Name), name) {
+			rows = append(rows, library)
+		}
+	}
+	l.Rows = rows
+	l.Viewport.GotoTop()
+	l.Cursor = 0
+	l.UpdateViewport()
 }

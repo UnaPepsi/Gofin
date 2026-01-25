@@ -15,7 +15,6 @@ type AlbumType uint
 const (
 	Album AlbumType = iota
 	Artist
-	Favorite
 )
 
 type Albums struct {
@@ -24,6 +23,7 @@ type Albums struct {
 	Color    lipgloss.Color
 	Focused  bool
 	Data     []api.Item
+	Rows     []api.Item
 	AlbumType
 	*Master
 	CurrentLibrary string
@@ -66,28 +66,23 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.Viewport.GotoBottom()
 			a.UpdateViewport()
 		case "enter":
+			if len(a.Rows) == 0 {
+				break
+			}
 			a.SetFocus(false)
 			switch a.AlbumType {
 			case Album:
-				a.updateTracksByAlbum(a.Data[a.Cursor].Id)
+				a.updateTracksByAlbum(a.Rows[a.Cursor].Id)
 			case Artist:
-				a.updateTracksByArtist(a.Data[a.Cursor].Id)
-			case Favorite:
-				a.updateTracksByFavorite()
+				a.updateTracksByArtist(a.Rows[a.Cursor].Id)
 			}
-			a.Master.Tracks.SetFocus(true)
-		case "right", "l", "tab":
-			if a.AlbumType >= Favorite {
+			a.Tracks.SetFocus(true)
+		case "right", "tab":
+			switch a.AlbumType {
+			case Album:
+				a.AlbumType = Artist
+			case Artist:
 				a.AlbumType = Album
-			} else {
-				a.AlbumType++
-			}
-			a.updateAlbums(a.CurrentLibrary)
-		case "left", "h", "shift+tab":
-			if a.AlbumType <= 0 {
-				a.AlbumType = Favorite
-			} else {
-				a.AlbumType--
 			}
 			a.updateAlbums(a.CurrentLibrary)
 		}
@@ -95,6 +90,9 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.Button {
 		case tea.MouseButtonLeft:
 			if msg.Action != tea.MouseActionRelease {
+				break
+			}
+			if len(a.Rows) == 0 {
 				break
 			}
 			zAlb := zone.Get("albums")
@@ -111,8 +109,6 @@ func (a *Albums) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.updateTracksByAlbum(a.Data[a.Cursor].Id)
 			case Artist:
 				a.updateTracksByArtist(a.Data[a.Cursor].Id)
-			case Favorite:
-				a.updateTracksByFavorite()
 			}
 			a.Master.Tracks.SetFocus(true)
 		case tea.MouseButtonWheelDown:
@@ -133,11 +129,9 @@ func (a *Albums) View() string {
 	var title string
 	switch a.AlbumType {
 	case Album:
-		title = "Albums <->"
+		title = "Albums ->"
 	case Artist:
-		title = "Artists <->"
-	case Favorite:
-		title = "Favorites <->"
+		title = "Artists ->"
 	}
 	top := makeTopBorder(title, lipgloss.Width(box), a.Color)
 	lines := strings.Split(box, "\n")
@@ -148,7 +142,7 @@ func (a *Albums) View() string {
 }
 
 func (a *Albums) MoveDown(amount int) {
-	a.Cursor = min(a.Cursor+amount, len(a.Data)-1)
+	a.Cursor = min(a.Cursor+amount, len(a.Rows)-1)
 	if a.Cursor >= a.Viewport.YOffset+a.Viewport.Height {
 		a.Viewport.ScrollDown(amount)
 	}
@@ -164,12 +158,8 @@ func (a *Albums) MoveUp(amount int) {
 }
 
 func (a *Albums) UpdateViewport() {
-	if a.AlbumType == Favorite {
-		a.Viewport.SetContent(FocusText.Render("Favorites"))
-		return
-	}
 	var builder strings.Builder
-	for i, alb := range a.Data {
+	for i, alb := range a.Rows {
 		if i == a.Cursor {
 			builder.WriteString(FocusText.Render(alb.Name))
 		} else {
@@ -191,16 +181,11 @@ func (a *Albums) updateAlbums(library string) {
 		a.Data, err = api.GetAlbums(library, api.SortName, api.Ascending)
 	case Artist:
 		a.Data, err = api.GetArtists(library, api.SortName, api.Ascending)
-	case Favorite:
-		a.Data = []api.Item{
-			{Name: "Favorites"},
-		}
 	}
 	if err != nil {
 		return
 	}
-	a.Cursor = 0
-	a.UpdateViewport()
+	a.filterAlbums(a.TextInput.Value())
 }
 
 func (a *Albums) SetFocus(b bool) {
@@ -210,4 +195,18 @@ func (a *Albums) SetFocus(b bool) {
 	} else {
 		a.Color = Unfocused
 	}
+}
+
+func (a *Albums) filterAlbums(name string) {
+	name = strings.ToLower(name)
+	rows := make([]api.Item, 0, len(a.Data))
+	for _, album := range a.Data {
+		if strings.Contains(strings.ToLower(album.Name), name) {
+			rows = append(rows, album)
+		}
+	}
+	a.Rows = rows
+	a.Viewport.GotoTop()
+	a.Cursor = 0
+	a.UpdateViewport()
 }

@@ -227,6 +227,7 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	return
 }
 
+//pretty sure if library is empty it returns all artists
 func GetArtists(library string, sortBy SortBy, sortOrder SortOrder) (artists []Item, err error) {
 	params := url.Values{}
 	params.Add("SortOrder", string(Ascending))

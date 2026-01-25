@@ -16,7 +16,7 @@ type Search struct {
 
 func (s *Search) Init() tea.Cmd {
 	ti := textinput.New()
-	ti.Placeholder = "Search songs (/)"
+	ti.Placeholder = "Press \"/\" to search"
 	ti.Prompt = " "
 	ti.Width = 1000
 	s.TextInput = ti
@@ -47,7 +47,9 @@ func (s *Search) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	ti, cmd := s.TextInput.Update(msg)
 	if ti.Value() != s.TextInput.Value() {
-		s.Master.Tracks.filterTracks(ti.Value())
+		s.filterTracks(ti.Value())
+		s.filterLibraries(ti.Value())
+		s.filterAlbums(ti.Value())
 	}
 	s.TextInput = ti
 	return s, cmd

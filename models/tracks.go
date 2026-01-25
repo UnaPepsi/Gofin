@@ -148,6 +148,9 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgup":
 			t.MoveUp(t.Viewport.Height)
 		case "enter":
+			if len(t.Rows) == 0 {
+				break
+			}
 			p.Stop()
 			t.LastItemQueue = 0
 			i := t.Cursor
