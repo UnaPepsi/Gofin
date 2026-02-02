@@ -94,6 +94,10 @@ func (l *Libraries) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			zLib := zone.Get("libraries")
 			_, mouseY := zLib.Pos(msg)
 			mouseY--
+			if l.LibraryType == Favorite && mouseY == 0 {
+				l.updateTracksByFavorite()
+				break
+			}
 			if mouseY > len(l.Data)-1 || mouseY < 0 {
 				break
 			}

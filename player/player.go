@@ -265,3 +265,30 @@ func (p *Player) GetCurrentPath() string {
 	}
 	return path["data"].(string)
 }
+
+func (p *Player) GetCurrentArtists() string {
+	artists, err := p.send("get_property", "metadata/artist")
+	if err != nil {
+		log.Printf("Couldn't get artists: %v\n", err.Error())
+		return ""
+	}
+	data, ok := artists["data"]
+	if !ok {
+		return "" //no artists
+	}
+	return data.(string)
+}
+
+func (p *Player) GetSongDuration() int64 {
+	remaining, err := p.send("get_property", "duration")
+	if err != nil {
+		log.Printf("Couldn't get remaining: %v\n", err.Error())
+		return -1
+	}
+	data, ok := remaining["data"]
+	if !ok {
+		return -1
+	}
+	return int64(data.(float64))
+
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/UnaPepsi/gofin/api"
+	"github.com/UnaPepsi/gofin/discord"
 	"github.com/UnaPepsi/gofin/player"
 	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
@@ -49,12 +50,21 @@ func (m *Mediabar) listenEvents() {
 		case "seek":
 			if m.NowPlayingId != "" {
 				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				if !m.Paused { //Discord would start moving the mediabar
+					go discord.NewPresence().UnpauseAndUpdatePos()
+				}
 			}
 		case "property-change":
 			switch msg["name"] {
 			case "pause":
 				m.Paused = msg["data"].(bool)
 				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				pre := discord.NewPresence()
+				if m.Paused {
+					go pre.Pause()
+				}else {
+					go pre.UnpauseAndUpdatePos()
+				}
 			case "duration":
 				m.DurationSeconds = msg["data"].(float64)
 			case "media-title":
@@ -72,6 +82,23 @@ func (m *Mediabar) listenEvents() {
 				m.Tracks.UpdateViewport() //updates nowplaying color on tracks
 
 				go api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
+
+				go func(){
+					var duration int64
+					for range 10 { //mpv says "Note that the file duration is not always exactly known, so this is an estimate."
+						duration = p.GetSongDuration() //just incase "media-title" gets ran before "duration"
+						position := &m.CurrentSecond
+						if duration != -1 {
+							go discord.NewPresence().
+							UpdatePresence(m.NowPlaying, p.GetCurrentArtists(), time.Now().UnixMilli(),
+							duration,
+							api.GetSongImageURL(m.NowPlayingId, 1024, 1024), position)
+							break
+						}
+						log.Println("couldn't get duration")
+						time.Sleep(2 * time.Second)
+					}
+				}()
 			case "time-pos":
 				m.CurrentSecond = msg["data"].(float64)
 			case "mute", "volume":

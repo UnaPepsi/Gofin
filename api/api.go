@@ -10,13 +10,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
 
 var baseURL string
-var version string = "0.0.1"
+const Version string = "0.0.1"
 
 var user User
 
@@ -110,7 +111,7 @@ func LoginCredentials(u string, p string) (err error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization",
-		fmt.Sprintf(`MediaBrowser Client="Gofin", Device="Gofin", DeviceId="Gofin-%v", Version="%s"`, uuid.New(), version))
+		fmt.Sprintf(`MediaBrowser Client="Gofin", Device="Gofin", DeviceId="Gofin-%v", Version="%s"`, uuid.New(), Version))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -308,10 +309,16 @@ func getSongs(p map[string]string, sortBy SortBy, sortOrder SortOrder) (songs []
 	return
 }
 
-
 func GetSongURL(song string) string {
 	// return baseURL + "/Items/" + song + "/Download?api_key=" + user.Token
 	return baseURL + "/Audio/" + song + "/stream?static=true&playSessionId=" + playSessionId
+}
+
+func GetSongImageURL(song string, width int, height int) string {
+	params := url.Values{}
+	params.Add("FillWidth",strconv.Itoa(width))
+	params.Add("FillHeight",strconv.Itoa(height))
+	return baseURL + "/Items/" + song + "/Images/Primary?" + params.Encode()
 }
 
 // unused

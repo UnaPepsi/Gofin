@@ -247,7 +247,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			zTracks := zone.Get("tracks")
 			_, mouseY := zTracks.Pos(msg)
 			mouseY -= 2
-			if mouseY > len(t.Data)-1 || mouseY < 0 {
+			if mouseY > len(t.Rows)-1 || mouseY < 0 {
 				break
 			}
 			i := mouseY + t.Viewport.YOffset
@@ -378,6 +378,7 @@ func (t *Tracks) filterTracks(name string) {
 			)
 		}
 	}
+	t.Cursor = 0
 	t.Rows = rows
 	t.Viewport.GotoTop()
 	t.UpdateViewport()
