@@ -33,9 +33,10 @@ func main() {
 		if _, err := p.Run(); err != nil {
 			log.Fatalf("An error ocurred: %v", err.Error())
 		}
-	}
-	p := tea.NewProgram(models.MainModel(), tea.WithAltScreen(), tea.WithMouseAllMotion())
-	if _, err := p.Run(); err != nil {
-		log.Fatalf("An error ocurred: %v", err.Error())
+	} else {
+		p := tea.NewProgram(models.MainModel(), tea.WithAltScreen(), tea.WithMouseAllMotion())
+		if _, err := p.Run(); err != nil {
+			log.Fatalf("An error ocurred: %v", err.Error())
+		}
 	}
 }

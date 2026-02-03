@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
 
 var baseURL string
+
 const Version string = "0.0.1"
 
 var user User
@@ -149,6 +151,122 @@ func LoginCredentials(u string, p string) (err error) {
 	return
 }
 
+func LoginQuickConnect(c chan bool) (code string, err error) {
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/QuickConnect/Initiate", nil)
+	if err != nil {
+		log.Printf("Failed to initialize request: %v\n", err.Error())
+		return
+	}
+	id := uuid.New()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization",
+		fmt.Sprintf(`MediaBrowser Client="Gofin", Device="Gofin", DeviceId="Gofin-%v", Version="%s"`, id, Version))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Printf("Failed to send HTTP request: %v\n", err.Error())
+		return
+	}
+	if resp.StatusCode != 200 {
+		err = errors.New("Failed to get QuickConnect code, verify that the server has QuickConnect enabled: " + resp.Status)
+		log.Println(err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	var quickConnect QuickConnectResponse
+	if err = json.NewDecoder(resp.Body).Decode(&quickConnect); err != nil {
+		log.Printf("Failed to parse response: %v\n", err.Error())
+		return
+	}
+	code = quickConnect.Code
+	go loginWithQuickConnectSecret(quickConnect.Secret, id, c)
+	return
+}
+
+func loginWithQuickConnectSecret(secret string, deviceId uuid.UUID, c chan bool) {
+	//Quick Connect codes expire every 10 minutes
+	//https://github.com/jellyfin/jellyfin/blob/32d80861211031e5ee66d5068679f43335e2bcbd/Emby.Server.Implementations/QuickConnect/QuickConnectManager.cs#L31C9-L31C40
+	timeout := 600
+	delay := 5
+	for range timeout / delay {
+		time.Sleep(time.Duration(delay) * time.Second)
+		secretResp, err := http.Get(baseURL + "/QuickConnect/Connect?secret=" + secret)
+		if err != nil {
+			log.Printf("Failed to get quick connect status: %v\n", err.Error())
+			continue
+		}
+		if secretResp.StatusCode == 404 {
+			log.Printf("Quick Connect code expired")
+			c <- false
+			return
+		}
+		if secretResp.StatusCode != 200 {
+			log.Printf("Failed to get quick connect status: %s\n", secretResp.Status)
+			continue
+		}
+		defer secretResp.Body.Close()
+		var qCStatus QuickConnectResponse
+		if err = json.NewDecoder(secretResp.Body).Decode(&qCStatus); err != nil {
+			log.Printf("Failed to parse response: %v\n", err.Error())
+			continue
+		}
+		if qCStatus.Authenticated {
+			payload, err := json.Marshal(map[string]string{
+				"Secret": qCStatus.Secret,
+			})
+			if err != nil {
+				log.Printf("Failed to parse json: %v\n", err.Error())
+				c <- false
+				return
+			}
+			body := bytes.NewReader(payload)
+			qcAuthRq, err := http.NewRequest(http.MethodPost, baseURL+"/Users/AuthenticateWithQuickConnect", body)
+			if err != nil {
+				log.Printf("Failed to initialize HTTP request: %v\n", err.Error())
+				c <- false
+				return
+			}
+			qcAuthRq.Header.Set("Content-Type", "application/json")
+			qcAuthRq.Header.Set("Authorization",
+				fmt.Sprintf(`MediaBrowser Client="Gofin", Device="Gofin", DeviceId="Gofin-%v", Version="%s"`, deviceId, Version))
+			qcAuthResp, err := http.DefaultClient.Do(qcAuthRq)
+			if err != nil {
+				log.Printf("Failed to send HTTP request:  %v\n", err.Error())
+				c <- false
+				return
+			}
+			if qcAuthResp.StatusCode != 200 {
+				log.Println("Failed to log-in: Got:", qcAuthResp.StatusCode)
+				c <- false
+				return
+			}
+			defer qcAuthResp.Body.Close()
+			var authResponse AuthResponse
+			if err = json.NewDecoder(qcAuthResp.Body).Decode(&authResponse); err != nil {
+				log.Printf("Failed to parse response: %v\n", err.Error())
+				c <- false
+				return
+			}
+			user = User{
+				Id:    authResponse.User.Id,
+				Token: authResponse.AccessToken,
+			}
+			c <- true
+			keys, err := godotenv.Read(envPath)
+			if err != nil {
+				log.Printf("Couldn't access .env, skipping saving... %v", err.Error())
+				return
+			}
+			keys["API_KEY"] = user.Token
+			keys["USER_ID"] = user.Id
+			if err = godotenv.Write(keys, envPath); err != nil {
+				log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
+				return
+			}
+		}
+	}
+	c <- false
+}
+
 func SetServerURL(u string) (err error) {
 	keys, err := godotenv.Read(envPath)
 	if err != nil {
@@ -228,7 +346,7 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 	return
 }
 
-//pretty sure if library is empty it returns all artists
+// pretty sure if library is empty it returns all artists
 func GetArtists(library string, sortBy SortBy, sortOrder SortOrder) (artists []Item, err error) {
 	params := url.Values{}
 	params.Add("SortOrder", string(Ascending))
@@ -261,17 +379,17 @@ func GetArtists(library string, sortBy SortBy, sortOrder SortOrder) (artists []I
 }
 
 func GetAlbumSongs(album string, sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
-	m := map[string]string{"ParentId":album}
+	m := map[string]string{"ParentId": album}
 	return getSongs(m, sortBy, sortOrder)
 }
 
 func GetArtistSongs(artist string, sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
-	m := map[string]string{"ArtistIds":artist}
+	m := map[string]string{"ArtistIds": artist}
 	return getSongs(m, sortBy, sortOrder)
 }
 
 func GetOnlyFavoriteSongs(sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
-	m := map[string]string{"IsFavorite":"true"}
+	m := map[string]string{"IsFavorite": "true"}
 	return getSongs(m, sortBy, sortOrder)
 }
 
@@ -283,7 +401,7 @@ func getSongs(p map[string]string, sortBy SortBy, sortOrder SortOrder) (songs []
 	params.Add("MediaTypes", "Audio")
 	params.Add("Recursive", "true")
 	for k, v := range p {
-		params.Add(k,v)
+		params.Add(k, v)
 	}
 	url := baseURL + "/Users/" + user.Id + "/Items?" + params.Encode()
 	log.Printf("Trying to get songs: %s\n", url)
@@ -316,8 +434,8 @@ func GetSongURL(song string) string {
 
 func GetSongImageURL(song string, width int, height int) string {
 	params := url.Values{}
-	params.Add("FillWidth",strconv.Itoa(width))
-	params.Add("FillHeight",strconv.Itoa(height))
+	params.Add("FillWidth", strconv.Itoa(width))
+	params.Add("FillHeight", strconv.Itoa(height))
 	return baseURL + "/Items/" + song + "/Images/Primary?" + params.Encode()
 }
 

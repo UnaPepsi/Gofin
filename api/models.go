@@ -19,6 +19,12 @@ type AuthResponse struct {
 	AccessToken string `json:"AccessToken"`
 }
 
+type QuickConnectResponse struct {
+	Authenticated bool   `json:"Authenticated"`
+	Secret        string `json:"Secret"`
+	Code          string `json:"Code"`
+}
+
 type ItemsResponse struct {
 	Items []Item `json:"Items"`
 }

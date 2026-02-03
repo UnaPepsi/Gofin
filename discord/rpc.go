@@ -24,7 +24,6 @@ type RPCInfo struct {
 	image    string
 	title    string
 	artists  string
-	start    int64
 	duration int64
 	position *float64
 }
