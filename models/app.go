@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	zone "github.com/lrstanley/bubblezone"
 	"github.com/mattn/go-runewidth"
+	overlay "github.com/rmhubbert/bubbletea-overlay"
 )
 
 const (
@@ -33,6 +34,7 @@ type Master struct {
 	*Albums
 	*Tracks
 	*Mediabar
+	*About
 }
 
 func (m *Master) Init() tea.Cmd {
@@ -42,12 +44,17 @@ func (m *Master) Init() tea.Cmd {
 		m.Albums.Init(),
 		m.Tracks.Init(),
 		m.Mediabar.Init(),
+		m.About.Init(),
 	)
 }
 
 func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		if m.About.IsActive && msg.String() != "ctrl+c" {
+			_, cmd := m.About.Update(msg)
+			return m, cmd
+		}
 		switch msg.String() {
 		case "ctrl+c":
 			if m.NowPlayingId != "" {
@@ -86,6 +93,11 @@ func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Search.TextInput.Reset()
 				m.Tracks.filterTracks("")
 			}
+		case "?":
+			if !m.Search.TextInput.Focused() {
+				m.About.IsActive = !m.About.IsActive
+				return m, nil
+			}
 		}
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
@@ -99,30 +111,34 @@ func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Tracks.SetFocus(zone.Get("tracks").InBounds(msg) || zone.Get("mediabar").InBounds(msg))
 		}
 	}
-	// return m, tea.Batch(cmds[:]...)
 	return m, m.updateFocusedOnly(msg)
 }
 
 func (m *Master) updateFocusedOnly(msg tea.Msg) tea.Cmd {
-	var cmd tea.Cmd
-	switch {
-	case m.Libraries.Focused:
-		_, cmd = m.Libraries.Update(msg)
-	case m.Albums.Focused:
-		_, cmd = m.Albums.Update(msg)
-	case m.Tracks.Focused:
-		_, cmd = m.Tracks.Update(msg)
-	case m.Search.TextInput.Focused():
-		_, cmd = m.Search.Update(msg)
+	cmd := make([]tea.Cmd, 3)
+	if m.About.IsActive {
+		_, cmd[2] = m.About.Update(msg)
+	}else {
+		switch {
+		case m.Libraries.Focused:
+			_, cmd[0] = m.Libraries.Update(msg)
+		case m.Albums.Focused:
+			_, cmd[0] = m.Albums.Update(msg)
+		case m.Tracks.Focused:
+			_, cmd[0] = m.Tracks.Update(msg)
+		case m.Search.TextInput.Focused():
+			_, cmd[0] = m.Search.Update(msg)
+		}
 	}
 
-	updated, mbCmd := m.Mediabar.Update(msg)
-	m.Mediabar = updated
-	return tea.Batch(cmd, mbCmd)
+	var mb *Mediabar
+	mb, cmd[1] = m.Mediabar.Update(msg)
+	m.Mediabar = mb
+	return tea.Batch(cmd...)
 }
 
 func (m *Master) updateAll(msg tea.Msg) tea.Cmd {
-	cmds := make([]tea.Cmd, 5)
+	cmds := make([]tea.Cmd, 6)
 	var cmd tea.Cmd
 	_, cmd = m.Libraries.Update(msg)
 	cmds[0] = cmd
@@ -134,11 +150,13 @@ func (m *Master) updateAll(msg tea.Msg) tea.Cmd {
 	cmds[3] = cmd
 	_, cmd = m.Mediabar.Update(msg)
 	cmds[4] = cmd
+	_, cmd = m.About.Update(msg)
+	cmds[5] = cmd
 	return tea.Batch(cmds...)
 }
 
 func (m *Master) View() string {
-	return zone.Scan(
+	out := zone.Scan(
 		lipgloss.JoinVertical(
 			lipgloss.Left,
 			zone.Mark("search", m.Search.View()),
@@ -154,6 +172,10 @@ func (m *Master) View() string {
 			zone.Mark("mediabar", m.Mediabar.View()),
 		),
 	)
+	if m.About.IsActive {
+		return overlay.Composite(m.About.View(), out, overlay.Center, overlay.Center, 0, 0)
+	}
+	return out
 }
 
 func MainModel() *Master {
@@ -163,6 +185,7 @@ func MainModel() *Master {
 		Albums:    &Albums{},
 		Tracks:    &Tracks{},
 		Mediabar:  &Mediabar{},
+		About:     &About{},
 	}
 	m.Albums.Master = m
 	m.Libraries.Master = m

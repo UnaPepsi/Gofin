@@ -50,7 +50,7 @@ func (m *Mediabar) listenEvents() {
 		case "seek":
 			if m.NowPlayingId != "" {
 				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
-				if !m.Paused { //Discord would start moving the mediabar
+				if m.About.Settings&1 == 0 || !m.Paused { //Discord would start moving the mediabar
 					go discord.NewPresence().UnpauseAndUpdatePos()
 				}
 			}
@@ -59,16 +59,19 @@ func (m *Mediabar) listenEvents() {
 			case "pause":
 				m.Paused = msg["data"].(bool)
 				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				if m.About.Settings&1 == 0 {
+					continue
+				}
 				pre := discord.NewPresence()
 				if m.Paused {
 					go pre.Pause()
-				}else {
+				} else {
 					go pre.UnpauseAndUpdatePos()
 				}
 			case "duration":
 				m.DurationSeconds = msg["data"].(float64)
 			case "media-title":
-				if m.NowPlayingId != "" {
+				if m.NowPlayingId != "" || (m.About.Settings>>2)&1 == 1 {
 					go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
 				}
 
@@ -81,18 +84,27 @@ func (m *Mediabar) listenEvents() {
 				m.Shift()
 				m.Tracks.UpdateViewport() //updates nowplaying color on tracks
 
-				go api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
+				if (m.About.Settings>>2)&1 == 1 {
+					go api.ReportPlayback(m.NowPlayingId, 0, api.Started, m.Paused, m.Muted)
+				}
 
-				go func(){
+				if m.About.Settings&1 == 0 {
+					continue
+				}
+				go func() {
 					var duration int64
 					for range 10 { //mpv says "Note that the file duration is not always exactly known, so this is an estimate."
 						duration = p.GetSongDuration() //just incase "media-title" gets ran before "duration"
 						position := &m.CurrentSecond
 						if duration != -1 {
 							go discord.NewPresence().
-							UpdatePresence(m.NowPlaying, p.GetCurrentArtists(), time.Now().UnixMilli(),
-							duration,
-							api.GetSongImageURL(m.NowPlayingId, 1024, 1024), position)
+								UpdatePresence(m.NowPlaying, p.GetCurrentArtists(), time.Now().UnixMilli(),
+									duration,
+									api.GetSongImageURL(
+										m.NowPlayingId,
+										1024, 1024,
+										(m.About.Settings>>1)&1==1),
+									position)
 							break
 						}
 						log.Println("couldn't get duration")
@@ -119,7 +131,7 @@ func (m *Mediabar) reportPlayback() {
 			log.Printf("Reporting playback for %s, at second: %v\n", np, s)
 			api.ReportPlayback(np, uint(s), api.Progress, m.Paused, m.Muted)
 		}
-		time.Sleep(30 * time.Second) //TODO: set this in .env or config
+		time.Sleep(time.Duration(m.About.ReportDelay) * time.Second)
 	}
 }
 

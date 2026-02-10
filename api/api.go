@@ -57,26 +57,30 @@ const (
 )
 
 var playSessionId string = uuid.NewString()
-var envPath string
+var EnvPath string
 
 func Init() {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatalf("Couldn't get config dir: %v", err.Error())
 	}
-	envPath = config + "/gofin/.env"
-	err = godotenv.Load(envPath)
+	EnvPath = config + "/gofin/.env"
+	err = godotenv.Load(EnvPath)
 	if os.IsNotExist(err) {
-		if _, err := os.Create(envPath); err != nil {
+		if _, err := os.Create(EnvPath); err != nil {
 			log.Fatalf("Couldn't create .env file: %v", err.Error())
 		}
-		godotenv.Load(envPath)
+		godotenv.Load(EnvPath)
 	}
 	baseURL = os.Getenv("BASE_URL")
 	user = User{
 		Id:    os.Getenv("USER_ID"),
 		Token: os.Getenv("API_KEY"),
 	}
+}
+
+func GetUsername() string {
+	return user.Name
 }
 
 func LoginAPIKey() bool {
@@ -94,6 +98,13 @@ func LoginAPIKey() bool {
 		log.Printf("Failed to send HTTP request: %v", err.Error())
 		return false
 	}
+	defer resp.Body.Close()
+	var loginResp map[string]any
+	if err = json.NewDecoder(resp.Body).Decode(&loginResp); err != nil {
+		log.Printf("Failed to parse response: %v\n", err.Error())
+		return false
+	}
+	user.Name = loginResp["Name"].(string)
 	return resp.StatusCode == 200
 }
 
@@ -134,8 +145,9 @@ func LoginCredentials(u string, p string) (err error) {
 	user = User{
 		Id:    authResponse.User.Id,
 		Token: authResponse.AccessToken,
+		Name:  authResponse.User.Name,
 	}
-	keys, err := godotenv.Read(envPath)
+	keys, err := godotenv.Read(EnvPath)
 	if err != nil {
 		log.Printf("Couldn't access .env, skipping saving... %v", err.Error())
 		err = nil
@@ -143,7 +155,7 @@ func LoginCredentials(u string, p string) (err error) {
 	}
 	keys["API_KEY"] = user.Token
 	keys["USER_ID"] = user.Id
-	if err = godotenv.Write(keys, envPath); err != nil {
+	if err = godotenv.Write(keys, EnvPath); err != nil {
 		log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
 		err = nil
 		return
@@ -249,16 +261,17 @@ func loginWithQuickConnectSecret(secret string, deviceId uuid.UUID, c chan bool)
 			user = User{
 				Id:    authResponse.User.Id,
 				Token: authResponse.AccessToken,
+				Name:  authResponse.User.Name,
 			}
 			c <- true
-			keys, err := godotenv.Read(envPath)
+			keys, err := godotenv.Read(EnvPath)
 			if err != nil {
 				log.Printf("Couldn't access .env, skipping saving... %v", err.Error())
 				return
 			}
 			keys["API_KEY"] = user.Token
 			keys["USER_ID"] = user.Id
-			if err = godotenv.Write(keys, envPath); err != nil {
+			if err = godotenv.Write(keys, EnvPath); err != nil {
 				log.Printf("Couldn't write to .env, skipping saving... %v", err.Error())
 				return
 			}
@@ -268,13 +281,13 @@ func loginWithQuickConnectSecret(secret string, deviceId uuid.UUID, c chan bool)
 }
 
 func SetServerURL(u string) (err error) {
-	keys, err := godotenv.Read(envPath)
+	keys, err := godotenv.Read(EnvPath)
 	if err != nil {
 		log.Printf("Couldn't access .env: %v", err.Error())
 		return
 	}
 	keys["BASE_URL"] = u
-	if err = godotenv.Write(keys, envPath); err != nil {
+	if err = godotenv.Write(keys, EnvPath); err != nil {
 		log.Printf("Couldn't write to .env: %v", err.Error())
 		return
 	}
@@ -393,6 +406,18 @@ func GetOnlyFavoriteSongs(sortBy SortBy, sortOrder SortOrder) ([]Item, error) {
 	return getSongs(m, sortBy, sortOrder)
 }
 
+func GetSong(song string) (Item, error) {
+	m := map[string]string{
+		"Ids":song,
+		"Limit":"1",
+	}
+	items, err := getSongs(m, Random, Descending) //sortBy and sortOrder shouldn't matter anyways
+	if err != nil {
+		return Item{}, err
+	}
+	return items[0], nil
+}
+
 func getSongs(p map[string]string, sortBy SortBy, sortOrder SortOrder) (songs []Item, err error) {
 	params := url.Values{}
 	params.Add("StartIndex", "0")
@@ -400,6 +425,7 @@ func getSongs(p map[string]string, sortBy SortBy, sortOrder SortOrder) (songs []
 	params.Add("SortBy", sortBy.String())
 	params.Add("MediaTypes", "Audio")
 	params.Add("Recursive", "true")
+	params.Add("Fields", "ProviderIds")
 	for k, v := range p {
 		params.Add(k, v)
 	}
@@ -432,7 +458,18 @@ func GetSongURL(song string) string {
 	return baseURL + "/Audio/" + song + "/stream?static=true&playSessionId=" + playSessionId
 }
 
-func GetSongImageURL(song string, width int, height int) string {
+func GetSongImageURL(song string, width int, height int, musicBrainz bool) string {
+	if musicBrainz {
+		item, err := GetSong(song)
+		if err != nil {
+			log.Printf("Couldn't get song: %v\n", err.Error())
+			return ""
+		} else if item.ProviderIds.MBTrack == "" {
+			log.Println("Couldn't get MusicBrainz track id. Is it in Jellyfin's metadata?")
+			return ""
+		}
+		return "https://coverartarchive.org/release/" + item.ProviderIds.MBTrack + "/front"
+	}
 	params := url.Values{}
 	params.Add("FillWidth", strconv.Itoa(width))
 	params.Add("FillHeight", strconv.Itoa(height))

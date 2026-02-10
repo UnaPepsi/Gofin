@@ -3,15 +3,15 @@ package api
 import "fmt"
 
 type User struct {
-	// Name  string
+	Name  string
 	Id    string
 	Token string
 }
 
 type AuthResponse struct {
 	User struct {
-		// Name string `json:"Name"`
-		Id string `json:"Id"`
+		Name string `json:"Name"`
+		Id   string `json:"Id"`
 	} `json:"User"`
 	SessionInfo struct {
 		Id string `json:"Id"`
@@ -34,6 +34,9 @@ type Item struct { //Libraries, Albums, Songs
 	Id           string   `json:"Id"`
 	RunTimeTicks uint64   `json:"RunTimeTicks"` //for songs only
 	Artists      []string `json:"Artists"`      //for songs only
+	ProviderIds  struct { //songs only
+		MBTrack string `json:"MusicBrainzTrack"`
+	} `json:"ProviderIds"`
 }
 
 // songs only obv
