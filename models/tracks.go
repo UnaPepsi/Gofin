@@ -191,6 +191,17 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "A":
 			t.LastItemQueue++
 			index := t.LastItemQueue
+			pPos, err := p.PlaylistPos()
+			pPos++
+			if err != nil {
+				t.LastItemQueue--
+				break
+			}
+			//if we've already gone past the last item in queue
+			if pPos > int(t.LastItemQueue) {
+				index = uint16(pPos)
+				t.LastItemQueue = index
+			}
 			i := t.Cursor
 			song := t.Rows[i]
 			if index > uint16(len(t.Playlist)) {

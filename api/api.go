@@ -27,22 +27,18 @@ var user User
 type SortBy int
 
 const (
-	IndexNumber SortBy = iota
-	DateLastContentAdded
-	IsFavoriteOrLiked
-	AirTime
-	CriticRating
-	PlayCount
-	ProductionYear
-	CommunityRating
-	Random
-	SortName
-	DatePlayed
-	OfficialRating
-	DateCreated
-	Artist
+	AirTime SortBy = iota
 	Album
+	Artist
+	DateCreated
+	DatePlayed
 	Default
+	IndexNumber
+	PlayCount
+	PremiereDate
+	Random
+	Runtime
+	Name
 )
 
 type SortOrder string
@@ -363,7 +359,7 @@ func GetAlbums(library string, sortBy SortBy, sortOrder SortOrder) (albums []Ite
 func GetArtists(library string, sortBy SortBy, sortOrder SortOrder) (artists []Item, err error) {
 	params := url.Values{}
 	params.Add("SortOrder", string(Ascending))
-	params.Add("SortBy", SortName.String())
+	params.Add("SortBy", Name.String())
 	params.Add("MediaTypes", "Audio")
 	params.Add("ParentId", library)
 	url := baseURL + "/Artists?" + params.Encode()

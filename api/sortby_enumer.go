@@ -7,11 +7,11 @@ import (
 	"strings"
 )
 
-const _SortByName = "IndexNumberDateLastContentAddedIsFavoriteOrLikedAirTimeCriticRatingPlayCountProductionYearCommunityRatingRandomSortNameDatePlayedOfficialRatingDateCreatedArtistAlbumDefault"
+const _SortByName = "AirTimeAlbumArtistDateCreatedDatePlayedDefaultIndexNumberPlayCountPremiereDateRandomRuntimeName"
 
-var _SortByIndex = [...]uint8{0, 11, 31, 48, 55, 67, 76, 90, 105, 111, 119, 129, 143, 154, 160, 165, 172}
+var _SortByIndex = [...]uint8{0, 7, 12, 18, 29, 39, 46, 57, 66, 78, 84, 91, 95}
 
-const _SortByLowerName = "indexnumberdatelastcontentaddedisfavoriteorlikedairtimecriticratingplaycountproductionyearcommunityratingrandomsortnamedateplayedofficialratingdatecreatedartistalbumdefault"
+const _SortByLowerName = "airtimealbumartistdatecreateddateplayeddefaultindexnumberplaycountpremieredaterandomruntimename"
 
 func (i SortBy) String() string {
 	if i < 0 || i >= SortBy(len(_SortByIndex)-1) {
@@ -24,78 +24,62 @@ func (i SortBy) String() string {
 // Re-run the stringer command to generate them again.
 func _SortByNoOp() {
 	var x [1]struct{}
-	_ = x[IndexNumber-(0)]
-	_ = x[DateLastContentAdded-(1)]
-	_ = x[IsFavoriteOrLiked-(2)]
-	_ = x[AirTime-(3)]
-	_ = x[CriticRating-(4)]
-	_ = x[PlayCount-(5)]
-	_ = x[ProductionYear-(6)]
-	_ = x[CommunityRating-(7)]
-	_ = x[Random-(8)]
-	_ = x[SortName-(9)]
-	_ = x[DatePlayed-(10)]
-	_ = x[OfficialRating-(11)]
-	_ = x[DateCreated-(12)]
-	_ = x[Artist-(13)]
-	_ = x[Album-(14)]
-	_ = x[Default-(15)]
+	_ = x[AirTime-(0)]
+	_ = x[Album-(1)]
+	_ = x[Artist-(2)]
+	_ = x[DateCreated-(3)]
+	_ = x[DatePlayed-(4)]
+	_ = x[Default-(5)]
+	_ = x[IndexNumber-(6)]
+	_ = x[PlayCount-(7)]
+	_ = x[PremiereDate-(8)]
+	_ = x[Random-(9)]
+	_ = x[Runtime-(10)]
+	_ = x[Name-(11)]
 }
 
-var _SortByValues = []SortBy{IndexNumber, DateLastContentAdded, IsFavoriteOrLiked, AirTime, CriticRating, PlayCount, ProductionYear, CommunityRating, Random, SortName, DatePlayed, OfficialRating, DateCreated, Artist, Album, Default}
+var _SortByValues = []SortBy{AirTime, Album, Artist, DateCreated, DatePlayed, Default, IndexNumber, PlayCount, PremiereDate, Random, Runtime, Name}
 
 var _SortByNameToValueMap = map[string]SortBy{
-	_SortByName[0:11]:         IndexNumber,
-	_SortByLowerName[0:11]:    IndexNumber,
-	_SortByName[11:31]:        DateLastContentAdded,
-	_SortByLowerName[11:31]:   DateLastContentAdded,
-	_SortByName[31:48]:        IsFavoriteOrLiked,
-	_SortByLowerName[31:48]:   IsFavoriteOrLiked,
-	_SortByName[48:55]:        AirTime,
-	_SortByLowerName[48:55]:   AirTime,
-	_SortByName[55:67]:        CriticRating,
-	_SortByLowerName[55:67]:   CriticRating,
-	_SortByName[67:76]:        PlayCount,
-	_SortByLowerName[67:76]:   PlayCount,
-	_SortByName[76:90]:        ProductionYear,
-	_SortByLowerName[76:90]:   ProductionYear,
-	_SortByName[90:105]:       CommunityRating,
-	_SortByLowerName[90:105]:  CommunityRating,
-	_SortByName[105:111]:      Random,
-	_SortByLowerName[105:111]: Random,
-	_SortByName[111:119]:      SortName,
-	_SortByLowerName[111:119]: SortName,
-	_SortByName[119:129]:      DatePlayed,
-	_SortByLowerName[119:129]: DatePlayed,
-	_SortByName[129:143]:      OfficialRating,
-	_SortByLowerName[129:143]: OfficialRating,
-	_SortByName[143:154]:      DateCreated,
-	_SortByLowerName[143:154]: DateCreated,
-	_SortByName[154:160]:      Artist,
-	_SortByLowerName[154:160]: Artist,
-	_SortByName[160:165]:      Album,
-	_SortByLowerName[160:165]: Album,
-	_SortByName[165:172]:      Default,
-	_SortByLowerName[165:172]: Default,
+	_SortByName[0:7]:        AirTime,
+	_SortByLowerName[0:7]:   AirTime,
+	_SortByName[7:12]:       Album,
+	_SortByLowerName[7:12]:  Album,
+	_SortByName[12:18]:      Artist,
+	_SortByLowerName[12:18]: Artist,
+	_SortByName[18:29]:      DateCreated,
+	_SortByLowerName[18:29]: DateCreated,
+	_SortByName[29:39]:      DatePlayed,
+	_SortByLowerName[29:39]: DatePlayed,
+	_SortByName[39:46]:      Default,
+	_SortByLowerName[39:46]: Default,
+	_SortByName[46:57]:      IndexNumber,
+	_SortByLowerName[46:57]: IndexNumber,
+	_SortByName[57:66]:      PlayCount,
+	_SortByLowerName[57:66]: PlayCount,
+	_SortByName[66:78]:      PremiereDate,
+	_SortByLowerName[66:78]: PremiereDate,
+	_SortByName[78:84]:      Random,
+	_SortByLowerName[78:84]: Random,
+	_SortByName[84:91]:      Runtime,
+	_SortByLowerName[84:91]: Runtime,
+	_SortByName[91:95]:      Name,
+	_SortByLowerName[91:95]: Name,
 }
 
 var _SortByNames = []string{
-	_SortByName[0:11],
-	_SortByName[11:31],
-	_SortByName[31:48],
-	_SortByName[48:55],
-	_SortByName[55:67],
-	_SortByName[67:76],
-	_SortByName[76:90],
-	_SortByName[90:105],
-	_SortByName[105:111],
-	_SortByName[111:119],
-	_SortByName[119:129],
-	_SortByName[129:143],
-	_SortByName[143:154],
-	_SortByName[154:160],
-	_SortByName[160:165],
-	_SortByName[165:172],
+	_SortByName[0:7],
+	_SortByName[7:12],
+	_SortByName[12:18],
+	_SortByName[18:29],
+	_SortByName[29:39],
+	_SortByName[39:46],
+	_SortByName[46:57],
+	_SortByName[57:66],
+	_SortByName[66:78],
+	_SortByName[78:84],
+	_SortByName[84:91],
+	_SortByName[91:95],
 }
 
 // SortByString retrieves an enum value from the enum constants string name.

@@ -178,9 +178,9 @@ func (a *Albums) updateAlbums(library string) {
 	var err error
 	switch a.AlbumType {
 	case Album:
-		a.Data, err = api.GetAlbums(library, api.SortName, api.Ascending)
+		a.Data, err = api.GetAlbums(library, api.Name, api.Ascending)
 	case Artist:
-		a.Data, err = api.GetArtists(library, api.SortName, api.Ascending)
+		a.Data, err = api.GetArtists(library, api.Name, api.Ascending)
 	}
 	if err != nil {
 		return

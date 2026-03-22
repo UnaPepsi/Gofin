@@ -2,6 +2,7 @@ package models
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/UnaPepsi/gofin/api"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -23,7 +24,7 @@ type TracksSort struct {
 
 func (ts *TracksSort) Init() tea.Cmd {
 	//TODO: set preferences in .env
-	ts.SortBy = api.SortName
+	ts.SortBy = api.Name
 	ts.SortOrder = api.Descending
 	ts.SortOptions = api.SortByStrings()
 	ts.UpdateViewport()
@@ -73,7 +74,7 @@ func (ts *TracksSort) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			zFilter := zone.Get("track_sort")
 			_, mouseY := zFilter.Pos(msg)
-			if mouseY > len(ts.SortOptions) {
+			if mouseY > len(ts.SortOptions) || mouseY < 0 {
 				break
 			}
 			ts.SortBy, _ = api.SortByString(ts.SortOptions[mouseY-1])
@@ -92,6 +93,7 @@ func (ts *TracksSort) UpdateViewport() {
 	var widest int
 	var builder strings.Builder
 	for i, op := range ts.SortOptions {
+		op = addSpaceUpper(op)
 		if w := lipgloss.Width(op); w > widest {
 			widest = w
 		}
@@ -160,4 +162,16 @@ func (ts *TracksSort) View() string {
 		),
 	)
 	return render
+}
+
+func addSpaceUpper(s string) string {
+	//https://stackoverflow.com/a/33264434
+	var builder strings.Builder
+	for i, c := range s {
+		if unicode.IsUpper(c) && i != 0 {
+			builder.WriteRune(' ')
+		}
+		builder.WriteRune(c)
+	}
+	return builder.String()
 }
