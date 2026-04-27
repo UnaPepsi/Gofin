@@ -74,7 +74,7 @@ func (ts *TracksSort) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			zFilter := zone.Get("track_sort")
 			_, mouseY := zFilter.Pos(msg)
-			if mouseY > len(ts.SortOptions) || mouseY < 0 {
+			if mouseY > len(ts.SortOptions) || mouseY <= 0 {
 				break
 			}
 			ts.SortBy, _ = api.SortByString(ts.SortOptions[mouseY-1])

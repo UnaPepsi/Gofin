@@ -48,7 +48,7 @@ func (m *Mediabar) listenEvents() {
 	for msg := range messages {
 		switch msg["event"] {
 		case "seek":
-			if m.NowPlayingId != "" {
+			if m.NowPlayingId != "" && (m.About.Settings>>2)&1 == 1 {
 				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
 				if m.About.Settings&1 == 0 || !m.Paused { //Discord would start moving the mediabar
 					go discord.NewPresence().UnpauseAndUpdatePos()
@@ -58,7 +58,9 @@ func (m *Mediabar) listenEvents() {
 			switch msg["name"] {
 			case "pause":
 				m.Paused = msg["data"].(bool)
-				go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				if m.NowPlayingId != "" && (m.About.Settings>>2)&1 == 1 {
+					go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Progress, m.Paused, m.Muted)
+				}
 				if m.About.Settings&1 == 0 {
 					continue
 				}
@@ -71,7 +73,7 @@ func (m *Mediabar) listenEvents() {
 			case "duration":
 				m.DurationSeconds = msg["data"].(float64)
 			case "media-title":
-				if m.NowPlayingId != "" || (m.About.Settings>>2)&1 == 1 {
+				if m.NowPlayingId != "" && (m.About.Settings>>2)&1 == 1 {
 					go api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
 				}
 
@@ -103,7 +105,7 @@ func (m *Mediabar) listenEvents() {
 									api.GetSongImageURL(
 										m.NowPlayingId,
 										1024, 1024,
-										(m.About.Settings>>1)&1==1),
+										(m.About.Settings>>1)&1 == 1),
 									position)
 							break
 						}
@@ -127,7 +129,7 @@ func (m *Mediabar) reportPlayback() {
 	for {
 		np := m.NowPlayingId
 		s := m.CurrentSecond
-		if np != "" {
+		if np != "" && (m.About.Settings>>2)&1 == 1{
 			log.Printf("Reporting playback for %s, at second: %v\n", np, s)
 			api.ReportPlayback(np, uint(s), api.Progress, m.Paused, m.Muted)
 		}

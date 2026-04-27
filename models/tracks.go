@@ -217,22 +217,6 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				t.SelectedIndicator = -1
 				t.UpdateViewport()
 			}()
-		case "S":
-			p.Skip()
-		case "P":
-			p.Previous()
-		case "p":
-			p.TogglePause()
-		case "m":
-			p.ToggleMute()
-		case "shift+down":
-			p.VolumeAdd(-5)
-		case "shift+up":
-			p.VolumeAdd(5)
-		case "shift+left":
-			p.SeekRelative(-5)
-		case "shift+right":
-			p.SeekRelative(5)
 		case "f":
 			t.Sort.IsActive = true
 		case "q":

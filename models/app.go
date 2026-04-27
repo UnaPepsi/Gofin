@@ -51,16 +51,17 @@ func (m *Master) Init() tea.Cmd {
 func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		p := player.NewPlayer()
 		if m.About.IsActive && msg.String() != "ctrl+c" {
 			_, cmd := m.About.Update(msg)
 			return m, cmd
 		}
 		switch msg.String() {
 		case "ctrl+c":
-			if m.NowPlayingId != "" {
+			if m.NowPlayingId != "" && (m.About.Settings>>2)&1 == 1 {
 				api.ReportPlayback(m.NowPlayingId, uint(m.CurrentSecond), api.Stopped, m.Paused, m.Muted)
 			}
-			player.NewPlayer().Stop()
+			p.Stop()
 			return m, tea.Quit
 		case "/":
 			if !m.Search.TextInput.Focused() {
@@ -92,11 +93,45 @@ func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.Search.TextInput.Focused() {
 				m.Search.TextInput.Reset()
 				m.Tracks.filterTracks("")
+				m.Libraries.filterLibraries("")
+				m.Albums.filterAlbums("")
 			}
 		case "?":
 			if !m.Search.TextInput.Focused() {
 				m.About.IsActive = !m.About.IsActive
 				return m, nil
+			}
+		case "S":
+			if !m.Search.TextInput.Focused() {
+				p.Skip()
+			}
+		case "P":
+			if !m.Search.TextInput.Focused() {
+				p.Previous()
+			}
+		case "p":
+			if !m.Search.TextInput.Focused() {
+				p.TogglePause()
+			}
+		case "m":
+			if !m.Search.TextInput.Focused() {
+				p.ToggleMute()
+			}
+		case "shift+down":
+			if !m.Search.TextInput.Focused() {
+				p.VolumeAdd(-5)
+			}
+		case "shift+up":
+			if !m.Search.TextInput.Focused() {
+				p.VolumeAdd(5)
+			}
+		case "shift+left":
+			if !m.Search.TextInput.Focused() {
+				p.SeekRelative(-5)
+			}
+		case "shift+right":
+			if !m.Search.TextInput.Focused() {
+				p.SeekRelative(5)
 			}
 		}
 	case tea.WindowSizeMsg:
@@ -118,7 +153,7 @@ func (m *Master) updateFocusedOnly(msg tea.Msg) tea.Cmd {
 	cmd := make([]tea.Cmd, 3)
 	if m.About.IsActive {
 		_, cmd[2] = m.About.Update(msg)
-	}else {
+	} else {
 		switch {
 		case m.Libraries.Focused:
 			_, cmd[0] = m.Libraries.Update(msg)
