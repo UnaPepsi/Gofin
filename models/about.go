@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/UnaPepsi/gofin/api"
+	"github.com/UnaPepsi/gofin/discord"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -14,7 +15,7 @@ import (
 )
 
 type About struct {
-	Settings      uint8
+	Settings      int8
 	SettingsNames []string
 	ReportDelay   uint16
 	delayInput    textinput.Model
@@ -27,7 +28,7 @@ func (a *About) Init() tea.Cmd {
 	s := os.Getenv("SETTINGS")
 	i, err := strconv.Atoi(s)
 	if err == nil {
-		a.Settings = uint8(i)
+		a.Settings = int8(i)
 	}
 	s = os.Getenv("DELAY_REPORTS")
 	i, err = strconv.Atoi(s)
@@ -46,6 +47,7 @@ func (a *About) Init() tea.Cmd {
 		"Use MusicBrainz images instead of Jellyfin",
 		"Report playback to Jellyfin",
 		"Delay between playback reports in seconds",
+		"Discord RPC preview type (-> <- keys)",
 	}
 	a.delayInput = textinput.New()
 	a.delayInput.Placeholder = "(0-300)"
@@ -60,16 +62,19 @@ func (a *About) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "down", "j", "tab":
-			a.Cursor = min(3, a.Cursor+1)
+			a.Cursor = min(4, a.Cursor+1)
 			if a.Cursor == 3 {
 				return a, a.delayInput.Focus()
+			}else {
+				a.delayInput.Blur()
 			}
 			return a, textinput.Blink
 		case "up", "k", "shift+tab":
 			a.Cursor = max(0, a.Cursor-1)
-			if a.Cursor != 3 {
-				a.delayInput.Blur()
+			if a.Cursor == 3 {
+				return a, a.delayInput.Focus()
 			}
+			a.delayInput.Blur()
 		case "enter":
 			if a.Cursor < 3 {
 				a.Settings ^= 1 << a.Cursor
@@ -93,6 +98,20 @@ func (a *About) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if err = godotenv.Write(keys, api.EnvPath); err != nil {
 				log.Printf("Couldn't write to env: %v\n", err.Error())
+			}
+		case "left", "h":
+			if a.Cursor == 4 {
+				curr := (((a.Settings >> 3) - 1)+3)%3
+				a.Settings &= 7
+				curr <<= 3
+				a.Settings |= curr
+			}
+		case "right", "l":
+			if a.Cursor == 4 {
+				curr := (((a.Settings >> 3) + 1)+3)%3
+				a.Settings &= 7
+				curr <<= 3
+				a.Settings |= curr
 			}
 		}
 	}
@@ -131,6 +150,13 @@ func (a *About) RenderOptions() string {
 		style = style.Foreground(lipgloss.NoColor{})
 	}
 	builder.WriteString(style.Render(a.SettingsNames[3] + " " + a.delayInput.View()))
+	builder.WriteRune('\n')
+	if a.Cursor == 4 {
+		style = style.Foreground(Focused)
+	} else {
+		style = style.Foreground(lipgloss.NoColor{})
+	}
+	builder.WriteString(style.Render(a.SettingsNames[4] + " " + discord.DisplayTypeStrings()[a.Settings >> 3]))
 	return builder.String()
 }
 

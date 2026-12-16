@@ -21,6 +21,15 @@ const (
 	Close
 )
 
+type DisplayType uint8
+
+//go:generate go run github.com/dmarkham/enumer -type=DisplayType
+const (
+	Gofin DisplayType = iota
+	Artists
+	Track
+)
+
 var presence *Presence
 
 func NewPresence() *Presence {
@@ -32,11 +41,12 @@ func NewPresence() *Presence {
 }
 
 type RPCInfo struct {
-	image    string
-	title    string
-	artists  string
-	duration int64
-	position *float64
+	image       string
+	title       string
+	artists     string
+	duration    int64
+	position    *float64
+	displayType DisplayType
 }
 
 type Presence struct {
@@ -68,7 +78,7 @@ type ActivityArguments struct {
 
 type Activity struct {
 	Type              int                `json:"type"`
-	StatusDisplayType uint8              `json:"status_display_type"`
+	StatusDisplayType DisplayType        `json:"status_display_type"`
 	Details           string             `json:"details,omitempty"`
 	State             string             `json:"state,omitempty"`
 	Assets            ActivityAssets     `json:"assets"`
@@ -174,14 +184,15 @@ func (p *Presence) connect() {
 	go p.read()
 }
 
-func (p *Presence) UpdatePresence(title string, artists string, start int64, duration int64, imageURL string, position *float64) error {
+func (p *Presence) UpdatePresence(title string, artists string, start int64, duration int64, imageURL string, position *float64, displayType DisplayType) error {
 	p.connect()
 	p.info = RPCInfo{
-		title:    title,
-		artists:  artists,
-		duration: duration,
-		image:    imageURL,
-		position: position,
+		title:       title,
+		artists:     artists,
+		duration:    duration,
+		image:       imageURL,
+		position:    position,
+		displayType: displayType,
 	}
 	if !p.Connected() {
 		return nil
@@ -193,8 +204,8 @@ func (p *Presence) UpdatePresence(title string, artists string, start int64, dur
 		Args: ActivityArguments{
 			Pid: os.Getpid(),
 			Activity: Activity{
-				Type:              2, //listening status
-				StatusDisplayType: 0, //"Listening to Gofin"
+				Type:              2,           //listening status
+				StatusDisplayType: displayType, //"Listening to <type>"
 				Timestamps: ActivityTimestamps{
 					Start: startOffset,
 					End:   startOffset + duration*1000,
@@ -226,7 +237,7 @@ func (p *Presence) Pause() error {
 			Pid: os.Getpid(),
 			Activity: Activity{
 				Type:              2, //listening status
-				StatusDisplayType: 0, //"Listening to Gofin"
+				StatusDisplayType: p.info.displayType, //"Listening to <type>"
 			},
 		},
 	}
@@ -243,7 +254,7 @@ func (p *Presence) Pause() error {
 }
 
 func (p *Presence) UnpauseAndUpdatePos() error {
-	return p.UpdatePresence(p.info.title, p.info.artists, time.Now().UnixMilli(), p.info.duration, p.info.image, p.info.position)
+	return p.UpdatePresence(p.info.title, p.info.artists, time.Now().UnixMilli(), p.info.duration, p.info.image, p.info.position, p.info.displayType)
 }
 
 func (p *Presence) Connected() bool {

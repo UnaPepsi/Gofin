@@ -110,7 +110,7 @@ func (m *Mediabar) listenEvents() {
 								UpdatePresence(m.NowPlaying, p.GetCurrentArtists(), time.Now().UnixMilli(),
 									duration,
 									image,
-									position)
+									position,discord.DisplayType(m.Settings>>3))
 							break
 						}
 						log.Println("couldn't get duration")
