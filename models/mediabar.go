@@ -99,13 +99,17 @@ func (m *Mediabar) listenEvents() {
 						duration = p.GetSongDuration() //just incase "media-title" gets ran before "duration"
 						position := &m.CurrentSecond
 						if duration != -1 {
+							image := api.GetSongImageURL(
+								m.NowPlayingId,
+								1024, 1024,
+								(m.About.Settings>>1)&1 == 1)
+							if image == "" {
+								image = "https://github.com/jellyfin/jellyfin-ux/blob/master/logos/PNG-4x/jellyfin-icon--color-on-dark.png?raw=true"
+							}
 							go discord.NewPresence().
 								UpdatePresence(m.NowPlaying, p.GetCurrentArtists(), time.Now().UnixMilli(),
 									duration,
-									api.GetSongImageURL(
-										m.NowPlayingId,
-										1024, 1024,
-										(m.About.Settings>>1)&1 == 1),
+									image,
 									position)
 							break
 						}
@@ -129,7 +133,7 @@ func (m *Mediabar) reportPlayback() {
 	for {
 		np := m.NowPlayingId
 		s := m.CurrentSecond
-		if np != "" && (m.About.Settings>>2)&1 == 1{
+		if np != "" && (m.About.Settings>>2)&1 == 1 {
 			log.Printf("Reporting playback for %s, at second: %v\n", np, s)
 			api.ReportPlayback(np, uint(s), api.Progress, m.Paused, m.Muted)
 		}

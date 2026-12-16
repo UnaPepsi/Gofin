@@ -55,7 +55,42 @@ type ReadyResponse struct {
 	} `json:"data"`
 }
 
-func (p *Presence) send(op Opcode, cmd any) error {
+type ActivityPayload struct {
+	Cmd   string            `json:"cmd"`
+	Nonce string            `json:"nonce"`
+	Args  ActivityArguments `json:"args"`
+}
+
+type ActivityArguments struct {
+	Pid      int      `json:"pid"`
+	Activity Activity `json:"activity"`
+}
+
+type Activity struct {
+	Type              int                `json:"type"`
+	StatusDisplayType uint8              `json:"status_display_type"`
+	Details           string             `json:"details,omitempty"`
+	State             string             `json:"state,omitempty"`
+	Assets            ActivityAssets     `json:"assets"`
+	Timestamps        ActivityTimestamps `json:"timestamps"`
+}
+
+type ActivityAssets struct {
+	LargeImage string `json:"large_image,omitempty"`
+	LargeUrl   string `json:"large_url,omitempty"`
+}
+
+type ActivityTimestamps struct {
+	Start int64 `json:"start,omitempty"`
+	End   int64 `json:"end,omitempty"`
+}
+
+type HandshakePayload struct {
+	Version  uint8  `json:"v"`
+	ClientID string `json:"client_id"`
+}
+
+func (p *Presence) send[Payload ActivityPayload | HandshakePayload](op Opcode, cmd Payload) error {
 	data, err := json.Marshal(cmd)
 	if err != nil {
 		log.Printf("Could not parse JSON: %v", err.Error())
@@ -71,7 +106,7 @@ func (p *Presence) send(op Opcode, cmd any) error {
 	if err != nil {
 		log.Printf("Could not write to Discord's IPC: %v\n", err.Error())
 		p.conn = nil //this should let Gofin reconnect if connection gets broken
-}
+	}
 	return err
 }
 
@@ -103,13 +138,14 @@ func (p *Presence) connect() {
 		if path == "" {
 			continue
 		}
+		log.Printf("Attempting to connect to %s\n", path)
 		for port := range 11 {
 			p.conn, err = net.Dial("unix", fmt.Sprintf("%s/discord-ipc-%d", path, port))
 			if err != nil {
 				log.Printf("Could not connect to Discor's IPC: %v\n", err.Error())
 				continue
 			}
-			err = p.send(Handshake, map[string]any{"v": 1, "client_id": "1467386457617596447"})
+			err = p.send(Handshake, HandshakePayload{Version: 1, ClientID: "1467386457617596447"})
 			if err != nil {
 				continue
 			}
@@ -151,27 +187,31 @@ func (p *Presence) UpdatePresence(title string, artists string, start int64, dur
 		return nil
 	}
 	startOffset := start - int64(*position*1000)
-	return p.send(Frame, map[string]any{
-		"cmd": "SET_ACTIVITY",
-		"nonce": uuid.NewString(),
-		"args": map[string]any{
-			"pid": os.Getpid(),
-			"activity": map[string]any{
-				"type":                2, //listening status
-				"status_display_type": 0, //"Listening to Gofin"
-				"details":             title,
-				"state":               artists,
-				"assets": map[string]any{
-					"large_image": imageURL,
-					// "large_url":   imageURL,
-				},
-				"timestamps": map[string]any{
-					"start": startOffset,
-					"end":   startOffset + duration*1000,
+	msg := ActivityPayload{
+		Cmd:   "SET_ACTIVITY",
+		Nonce: uuid.NewString(),
+		Args: ActivityArguments{
+			Pid: os.Getpid(),
+			Activity: Activity{
+				Type:              2, //listening status
+				StatusDisplayType: 0, //"Listening to Gofin"
+				Timestamps: ActivityTimestamps{
+					Start: startOffset,
+					End:   startOffset + duration*1000,
 				},
 			},
 		},
-	})
+	}
+	if title != "" {
+		msg.Args.Activity.Details = title
+	}
+	if artists != "" {
+		msg.Args.Activity.State = artists
+	}
+	if imageURL != "" {
+		msg.Args.Activity.Assets.LargeImage = imageURL
+	}
+	return p.send(Frame, msg)
 }
 
 func (p *Presence) Pause() error {
@@ -179,23 +219,27 @@ func (p *Presence) Pause() error {
 	if !p.Connected() {
 		return nil
 	}
-	return p.send(Frame, map[string]any{
-		"cmd": "SET_ACTIVITY",
-		"nonce": uuid.NewString(),
-		"args": map[string]any{
-			"pid": os.Getpid(),
-			"activity": map[string]any{
-				"type":                2, //listening status
-				"status_display_type": 0, //"Listening to Gofin"
-				"details":             p.info.title,
-				"state":               p.info.artists,
-				"assets": map[string]any{
-					"large_image": p.info.image,
-					// "large_url":   p.info.image,
-				},
+	msg := ActivityPayload{
+		Cmd:   "SET_ACTIVITY",
+		Nonce: uuid.NewString(),
+		Args: ActivityArguments{
+			Pid: os.Getpid(),
+			Activity: Activity{
+				Type:              2, //listening status
+				StatusDisplayType: 0, //"Listening to Gofin"
 			},
 		},
-	})
+	}
+	if p.info.title != "" {
+		msg.Args.Activity.Details = p.info.title
+	}
+	if p.info.artists != "" {
+		msg.Args.Activity.State = p.info.artists
+	}
+	if p.info.image != "" {
+		msg.Args.Activity.Assets.LargeImage = p.info.image
+	}
+	return p.send(Frame, msg)
 }
 
 func (p *Presence) UnpauseAndUpdatePos() error {
