@@ -110,7 +110,7 @@ func (m *Master) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				p.Previous()
 			}
 		case "p":
-			if !m.Search.TextInput.Focused() {
+			if !m.Search.TextInput.Focused() && !m.Queue.IsActive {
 				p.TogglePause()
 			}
 		case "m":

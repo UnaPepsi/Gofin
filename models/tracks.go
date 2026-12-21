@@ -47,7 +47,7 @@ type Tracks struct {
 	*Master
 	SelectedIndicator int
 	LastItemQueue     uint16
-	Playlist          []string
+	Playlist          []api.Item
 }
 
 func (t *Tracks) Init() tea.Cmd {
@@ -83,13 +83,13 @@ func (t *Tracks) LoadSongs(start uint16) {
 	for _, row := range t.Data[start:] {
 		url := api.GetSongURL(row.Id)
 		p.PlayAppend(url, row.Name)
-		t.Playlist = append(t.Playlist, row.Name)
+		t.Playlist = append(t.Playlist, api.Item{Name:row.Name,Id:row.Id})
 	}
 	// load tracks behind `start` to complete a full album loop
 	for _, row := range t.Data[:start] {
 		url := api.GetSongURL(row.Id)
 		p.PlayAppend(url, row.Name)
-		t.Playlist = append(t.Playlist, row.Name)
+		t.Playlist = append(t.Playlist, api.Item{Name:row.Name,Id:row.Id})
 	}
 }
 
@@ -179,7 +179,7 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// } else {
 			// 	t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
 			// }
-			t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
+			t.Playlist = InsertAt(t.Playlist, api.Item{Name:song[0],Id:song[3]}, uint(index))
 			go func() {
 				t.SelectedIndicator = i
 				t.UpdateViewport()
@@ -205,9 +205,9 @@ func (t *Tracks) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			i := t.Cursor
 			song := t.Rows[i]
 			if index > uint16(len(t.Playlist)) {
-				t.Playlist = append(t.Playlist, song[0])
+				t.Playlist = append(t.Playlist, api.Item{Name:song[0],Id:song[3]})
 			} else {
-				t.Playlist = InsertAt(t.Playlist, song[0], uint(index))
+				t.Playlist = InsertAt(t.Playlist, api.Item{Name:song[0],Id:song[3]}, uint(index))
 			}
 			go func() {
 				t.SelectedIndicator = i

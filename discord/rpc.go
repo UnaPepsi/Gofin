@@ -253,6 +253,22 @@ func (p *Presence) Pause() error {
 	return p.send(Frame, msg)
 }
 
+func (p *Presence) ClearActivity() error {
+	p.connect()
+	if !p.Connected() {
+		return nil
+	}
+	p.info = RPCInfo{}
+	msg := ActivityPayload{
+		Cmd:   "SET_ACTIVITY",
+		Nonce: uuid.NewString(),
+		Args: ActivityArguments{
+			Pid: os.Getpid(),
+		},
+	}
+	return p.send(Frame, msg)
+}
+
 func (p *Presence) UnpauseAndUpdatePos() error {
 	return p.UpdatePresence(p.info.title, p.info.artists, time.Now().UnixMilli(), p.info.duration, p.info.image, p.info.position, p.info.displayType)
 }

@@ -205,6 +205,10 @@ func (p *Player) ClearPlaylist() {
 	p.send("playlist-clear")
 }
 
+func (p *Player) RemoveSong(index uint16) {
+	p.send("playlist-remove",index)
+}
+
 func (p *Player) VolumeAdd(v int16) {
 	p.send("add", "volume", v)
 }
